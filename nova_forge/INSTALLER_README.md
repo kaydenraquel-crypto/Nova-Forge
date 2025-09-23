@@ -249,7 +249,7 @@ curl -X POST "http://localhost:8000/tasks" \
 - **[API Reference](docs/API_REFERENCE.md)** - Complete API documentation
 
 ### 🆘 Getting Help
-- **GitHub Issues**: Report bugs and request features
+- **GitHub Issues**: https://github.com/kaydenraquel-crypto/Nova-Forge/issues
 - **Documentation**: Comprehensive guides in the docs folder
 - **Health Check**: Use http://localhost:8000/api/health to verify system status
 

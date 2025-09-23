@@ -1,8 +1,0 @@
-{
-  "/_not-found/page": "app/_not-found/page.js",
-  "/auth/login/page": "app/auth/login/page.js",
-  "/dashboard/page": "app/dashboard/page.js",
-  "/artifacts/page": "app/artifacts/page.js",
-  "/approvals/page": "app/approvals/page.js",
-  "/langgraph/page": "app/langgraph/page.js"
-}

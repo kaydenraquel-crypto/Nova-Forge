@@ -12,7 +12,7 @@ Get up and running with Nova Forge in 10 minutes! This guide will have you orche
 ### Installation
 ```bash
 # Clone and enter directory
-git clone https://github.com/your-org/nova-forge.git
+git clone https://github.com/kaydenraquel-crypto/Nova-Forge.git
 cd nova-forge
 
 # Backend setup

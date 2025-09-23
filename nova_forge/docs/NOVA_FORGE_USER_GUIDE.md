@@ -52,8 +52,8 @@ Nova Forge is a production-grade AI orchestration platform that coordinates mult
 
 #### 1. Clone the Repository
 ```bash
-git clone https://github.com/your-org/nova-forge.git
-cd nova-forge
+git clone https://github.com/kaydenraquel-crypto/Nova-Forge.git
+cd Nova-Forge
 ```
 
 #### 2. Backend Setup
@@ -731,7 +731,7 @@ async def github_webhook(request: Request):
 - [Deployment Guide](./operations/deployment.md)
 
 ### Community
-- GitHub Issues: Report bugs and request features
+- GitHub Issues: https://github.com/kaydenraquel-crypto/Nova-Forge/issues
 - Discussions: Ask questions and share ideas
 - Contributing: See [CONTRIBUTING.md](../CONTRIBUTING.md)
 

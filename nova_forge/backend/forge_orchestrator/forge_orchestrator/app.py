@@ -259,7 +259,7 @@ try:
         app=app,
         engine=engine,
     )
-    if telemetry_runtime.metrics:
+    if telemetry_runtime and telemetry_runtime.metrics:
         telemetry_emitter.set_metrics_handler(telemetry_runtime.metrics)
 except Exception:
     logger.exception("Failed to configure telemetry instrumentation")
@@ -290,9 +290,9 @@ async def _startup() -> None:  # pragma: no cover - runtime hook
         app.state.event_publisher = publisher
         app.state.task_service.set_event_publisher(publisher)
         app.state.task_service.register_cache_adapter("redis", RedisCacheAdapter(manager))
-    # Initialize test orchestration services
-    if TESTING_AVAILABLE:
-        initialize_test_services(session_manager, redis_client)
+        # Initialize test orchestration services
+        if TESTING_AVAILABLE:
+            initialize_test_services(session_manager, redis_client)
         logger.info("Connected to Redis")
     except RedisConnectionError as exc:
         logger.warning("Failed to connect to Redis: %s", exc)
@@ -308,7 +308,7 @@ async def _shutdown() -> None:  # pragma: no cover - runtime hook
     if runtime is not None:
         runtime.shutdown()
         logger.info("Telemetry instrumentation shut down")
-n    # Shutdown test orchestration services
+    # Shutdown test orchestration services
     if TESTING_AVAILABLE:
         shutdown_test_services()
         logger.info("Test orchestration services shut down")

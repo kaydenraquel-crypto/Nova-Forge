@@ -205,7 +205,7 @@ If you encounter issues:
 
 ## Support
 For support and documentation:
-- GitHub: https://github.com/your-org/nova-forge
+- GitHub: https://github.com/kaydenraquel-crypto/Nova-Forge
 - Documentation: See docs folder in installation directory
 """
 

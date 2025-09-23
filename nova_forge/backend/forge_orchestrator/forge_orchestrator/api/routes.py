@@ -123,6 +123,26 @@ async def telemetry_websocket(
     websocket: WebSocket,
     emitter: TelemetryEmitter = Depends(get_telemetry_emitter),
 ) -> None:
+    # Validate JWT token for WebSocket connection
+    token = websocket.query_params.get("token")
+    if not token:
+        await websocket.close(code=4001, reason="Authentication required")
+        return
+
+    try:
+        from ..auth.jwt_handler import get_jwt_handler
+        jwt_handler = get_jwt_handler()
+        token_data = jwt_handler.verify_token(token)
+
+        # Check if user has required role for telemetry access
+        if token_data.role not in ["admin", "operator"]:
+            await websocket.close(code=4003, reason="Insufficient permissions")
+            return
+
+    except Exception as e:
+        await websocket.close(code=4001, reason="Invalid token")
+        return
+
     queue = emitter.subscribe()
     await websocket.accept()
     try:
