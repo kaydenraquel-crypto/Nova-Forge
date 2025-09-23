@@ -1,0 +1,161 @@
+# Nova Forge Monitoring Stack - Prometheus Recording Rules
+# Pre-computed metrics for efficient dashboard queries
+
+groups:
+  - name: nova-forge.infrastructure.recording
+    interval: 30s
+    rules:
+      # Node resource utilization
+      - record: node:cpu_utilization:rate5m
+        expr: 100 - (avg by (instance) (irate(node_cpu_seconds_total{mode="idle"}[5m])) * 100)
+
+      - record: node:memory_utilization:ratio
+        expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100
+
+      - record: node:disk_utilization:ratio
+        expr: (1 - (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"})) * 100
+
+      - record: node:network_receive_rate:rate5m
+        expr: rate(node_network_receive_bytes_total[5m])
+
+      - record: node:network_transmit_rate:rate5m
+        expr: rate(node_network_transmit_bytes_total[5m])
+
+  - name: nova-forge.kubernetes.recording
+    interval: 30s
+    rules:
+      # Kubernetes cluster metrics
+      - record: cluster:namespace_cpu:rate5m
+        expr: sum(rate(container_cpu_usage_seconds_total[5m])) by (namespace)
+
+      - record: cluster:namespace_memory:usage_bytes
+        expr: sum(container_memory_usage_bytes) by (namespace)
+
+      - record: cluster:pod_cpu:rate5m
+        expr: sum(rate(container_cpu_usage_seconds_total[5m])) by (namespace, pod)
+
+      - record: cluster:pod_memory:usage_bytes
+        expr: sum(container_memory_usage_bytes) by (namespace, pod)
+
+      # Pod restart rate
+      - record: pod:restart_rate:rate15m
+        expr: rate(kube_pod_container_status_restarts_total[15m])
+
+  - name: nova-forge.application.recording
+    interval: 30s
+    rules:
+      # HTTP request metrics
+      - record: http:request_rate:rate5m
+        expr: sum(rate(http_requests_total[5m])) by (job, method, status)
+
+      - record: http:request_duration:p50
+        expr: histogram_quantile(0.5, rate(http_request_duration_seconds_bucket[5m]))
+
+      - record: http:request_duration:p95
+        expr: histogram_quantile(0.95, rate(http_request_duration_seconds_bucket[5m]))
+
+      - record: http:request_duration:p99
+        expr: histogram_quantile(0.99, rate(http_request_duration_seconds_bucket[5m]))
+
+      # Error rates
+      - record: http:error_rate:rate5m
+        expr: rate(http_requests_total{status=~"5.."}[5m]) / rate(http_requests_total[5m]) * 100
+
+      - record: http:client_error_rate:rate5m
+        expr: rate(http_requests_total{status=~"4.."}[5m]) / rate(http_requests_total[5m]) * 100
+
+  - name: nova-forge.trading.recording
+    interval: 30s
+    rules:
+      # Trading metrics
+      - record: trading:trade_rate:rate5m
+        expr: rate(nova_forge_trades_total[5m])
+
+      - record: trading:success_rate:rate5m
+        expr: rate(nova_forge_successful_trades_total[5m]) / rate(nova_forge_trades_total[5m]) * 100
+
+      - record: trading:failure_rate:rate5m
+        expr: rate(nova_forge_failed_trades_total[5m]) / rate(nova_forge_trades_total[5m]) * 100
+
+      - record: trading:profit_loss:rate1h
+        expr: rate(nova_forge_profit_loss_total[1h])
+
+      - record: trading:portfolio_change:rate1h
+        expr: rate(nova_forge_portfolio_value[1h])
+
+      # Agent metrics
+      - record: agents:active_count
+        expr: nova_forge_active_agents
+
+      - record: agents:response_time:p95
+        expr: histogram_quantile(0.95, rate(nova_forge_agent_response_seconds_bucket[5m]))
+
+  - name: nova-forge.database.recording
+    interval: 30s
+    rules:
+      # PostgreSQL metrics
+      - record: postgres:connection_utilization:ratio
+        expr: pg_stat_database_numbackends / pg_settings_max_connections * 100
+
+      - record: postgres:query_duration:p95
+        expr: histogram_quantile(0.95, rate(pg_stat_statements_total_time_bucket[5m]))
+
+      - record: postgres:transaction_rate:rate5m
+        expr: rate(pg_stat_database_xact_commit[5m]) + rate(pg_stat_database_xact_rollback[5m])
+
+      # Redis metrics
+      - record: redis:memory_utilization:ratio
+        expr: redis_memory_used_bytes / redis_memory_max_bytes * 100
+
+      - record: redis:command_rate:rate5m
+        expr: rate(redis_commands_processed_total[5m])
+
+      - record: redis:keyspace_hit_rate:rate5m
+        expr: rate(redis_keyspace_hits_total[5m]) / (rate(redis_keyspace_hits_total[5m]) + rate(redis_keyspace_misses_total[5m])) * 100
+
+  - name: nova-forge.sli.recording
+    interval: 30s
+    rules:
+      # Service Level Indicators (SLI) for Nova Forge
+
+      # Availability SLI
+      - record: sli:nova_forge_backend:availability:rate5m
+        expr: avg_over_time(up{job="nova-forge-backend"}[5m])
+
+      - record: sli:nova_forge_frontend:availability:rate5m
+        expr: avg_over_time(up{job="nova-forge-frontend"}[5m])
+
+      # Latency SLI (requests served under 500ms)
+      - record: sli:nova_forge:latency:rate5m
+        expr: histogram_quantile(0.95, rate(http_request_duration_seconds_bucket{job="nova-forge-backend"}[5m])) < 0.5
+
+      # Error rate SLI (error rate under 1%)
+      - record: sli:nova_forge:error_rate:rate5m
+        expr: (rate(http_requests_total{job="nova-forge-backend",status=~"5.."}[5m]) / rate(http_requests_total{job="nova-forge-backend"}[5m])) < 0.01
+
+      # Trading system SLI
+      - record: sli:trading:success_rate:rate5m
+        expr: rate(nova_forge_successful_trades_total[5m]) / rate(nova_forge_trades_total[5m])
+
+      # Data freshness SLI (market data updated within last 5 minutes)
+      - record: sli:market_data:freshness:rate5m
+        expr: (time() - nova_forge_market_data_last_update) < 300
+
+  - name: nova-forge.business.recording
+    interval: 1m
+    rules:
+      # Business metrics
+      - record: business:total_portfolio_value
+        expr: sum(nova_forge_portfolio_value) by (environment)
+
+      - record: business:daily_trades
+        expr: increase(nova_forge_trades_total[24h])
+
+      - record: business:daily_profit_loss
+        expr: increase(nova_forge_profit_loss_total[24h])
+
+      - record: business:active_users:rate5m
+        expr: sum(rate(http_requests_total{job="nova-forge-frontend",endpoint="/dashboard"}[5m]))
+
+      - record: business:conversion_rate:rate1h
+        expr: rate(nova_forge_user_signups_total[1h]) / rate(nova_forge_user_visits_total[1h]) * 100

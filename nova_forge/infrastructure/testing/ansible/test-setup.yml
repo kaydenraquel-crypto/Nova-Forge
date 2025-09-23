@@ -1,0 +1,233 @@
+---
+- name: Setup Nova Forge Testing Infrastructure
+  hosts: kubernetes_masters
+  gather_facts: false
+  vars:
+    namespace: nova-forge-testing
+    test_environments:
+      - env-1
+      - env-2
+      - env-3
+    helm_chart_path: "../helm/test-infrastructure"
+    kubectl_config: "{{ ansible_env.HOME }}/.kube/config"
+
+  tasks:
+    - name: Verify Kubernetes connectivity
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: Node
+      register: cluster_nodes
+
+    - name: Display cluster information
+      debug:
+        msg: "Connected to Kubernetes cluster with {{ cluster_nodes.resources | length }} nodes"
+
+    - name: Create testing namespace
+      kubernetes.core.k8s:
+        name: "{{ namespace }}"
+        api_version: v1
+        kind: Namespace
+        state: present
+        definition:
+          metadata:
+            labels:
+              name: "{{ namespace }}"
+              component: testing
+              managed-by: ansible
+            annotations:
+              description: "Nova Forge testing environment"
+
+    - name: Create test environment namespaces
+      kubernetes.core.k8s:
+        name: "nova-forge-test-{{ item }}"
+        api_version: v1
+        kind: Namespace
+        state: present
+        definition:
+          metadata:
+            labels:
+              name: "nova-forge-test-{{ item }}"
+              component: test-environment
+              environment-type: isolated
+              managed-by: ansible
+            annotations:
+              description: "Isolated test environment {{ item }}"
+              test-env-id: "{{ item }}"
+              max-duration: "3600"
+      loop: "{{ test_environments }}"
+
+    - name: Install or upgrade test infrastructure Helm chart
+      kubernetes.core.helm:
+        name: test-infrastructure
+        chart_ref: "{{ helm_chart_path }}"
+        release_namespace: "{{ namespace }}"
+        create_namespace: true
+        values:
+          testExecutor:
+            enabled: true
+            replicaCount: 3
+          testEnvironmentManager:
+            enabled: true
+            replicaCount: 2
+          redis:
+            enabled: true
+          postgresql:
+            enabled: true
+          monitoring:
+            enabled: true
+        wait: true
+        timeout: 600s
+
+    - name: Wait for test executor deployment to be ready
+      kubernetes.core.k8s_info:
+        api_version: apps/v1
+        kind: Deployment
+        name: test-executor
+        namespace: "{{ namespace }}"
+        wait: true
+        wait_condition:
+          type: Available
+          status: "True"
+        wait_timeout: 300
+
+    - name: Wait for test environment manager deployment to be ready
+      kubernetes.core.k8s_info:
+        api_version: apps/v1
+        kind: Deployment
+        name: test-environment-manager
+        namespace: "{{ namespace }}"
+        wait: true
+        wait_condition:
+          type: Available
+          status: "True"
+        wait_timeout: 300
+
+    - name: Create network policies for test environments
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: networking.k8s.io/v1
+          kind: NetworkPolicy
+          metadata:
+            name: test-env-isolation
+            namespace: "nova-forge-test-{{ item }}"
+            labels:
+              managed-by: ansible
+          spec:
+            podSelector: {}
+            policyTypes:
+            - Ingress
+            - Egress
+            ingress:
+            - from:
+              - namespaceSelector:
+                  matchLabels:
+                    name: "{{ namespace }}"
+            egress:
+            - to:
+              - namespaceSelector:
+                  matchLabels:
+                    name: "{{ namespace }}"
+            - to: []
+              ports:
+              - protocol: UDP
+                port: 53
+            - to: []
+              ports:
+              - protocol: TCP
+                port: 80
+              - protocol: TCP
+                port: 443
+      loop: "{{ test_environments }}"
+
+    - name: Create resource quotas for test environments
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: v1
+          kind: ResourceQuota
+          metadata:
+            name: test-env-quota
+            namespace: "nova-forge-test-{{ item }}"
+            labels:
+              managed-by: ansible
+          spec:
+            hard:
+              requests.cpu: "2"
+              requests.memory: 4Gi
+              limits.cpu: "4"
+              limits.memory: 8Gi
+              pods: "10"
+              persistentvolumeclaims: "5"
+      loop: "{{ test_environments }}"
+
+    - name: Create monitoring ServiceMonitor for test executor
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: monitoring.coreos.com/v1
+          kind: ServiceMonitor
+          metadata:
+            name: test-executor-metrics
+            namespace: "{{ namespace }}"
+            labels:
+              app: test-executor
+              prometheus: kube-prometheus
+          spec:
+            selector:
+              matchLabels:
+                app: test-executor
+            endpoints:
+            - port: metrics
+              path: /metrics
+              interval: 30s
+
+    - name: Create monitoring ServiceMonitor for test environment manager
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: monitoring.coreos.com/v1
+          kind: ServiceMonitor
+          metadata:
+            name: test-environment-manager-metrics
+            namespace: "{{ namespace }}"
+            labels:
+              app: test-environment-manager
+              prometheus: kube-prometheus
+          spec:
+            selector:
+              matchLabels:
+                app: test-environment-manager
+            endpoints:
+            - port: metrics
+              path: /metrics
+              interval: 30s
+
+    - name: Verify test infrastructure components are running
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: Pod
+        namespace: "{{ namespace }}"
+        label_selectors:
+          - component=testing
+      register: testing_pods
+
+    - name: Display running test infrastructure pods
+      debug:
+        msg: "Running testing pods: {{ testing_pods.resources | map(attribute='metadata.name') | list }}"
+
+    - name: Create test data directories
+      file:
+        path: "{{ item }}"
+        state: directory
+        mode: '0755'
+      loop:
+        - "/var/lib/nova-forge/test-data"
+        - "/var/lib/nova-forge/test-reports"
+        - "/var/lib/nova-forge/test-artifacts"
+      become: true
+      delegate_to: localhost
+
+    - name: Setup test infrastructure complete
+      debug:
+        msg: "Nova Forge testing infrastructure setup completed successfully"

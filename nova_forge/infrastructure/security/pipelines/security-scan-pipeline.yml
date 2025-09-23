@@ -1,0 +1,699 @@
+# Enhanced Security Scanning Pipeline for Nova Forge
+# Part of DEVOPS-001: Security Infrastructure Enhancement
+name: Enhanced Security Scan
+
+on:
+  schedule:
+    # Run daily at 2 AM UTC
+    - cron: '0 2 * * *'
+  push:
+    branches: [ main, develop ]
+    paths:
+      - 'backend/**'
+      - 'ui/**'
+      - 'infrastructure/**'
+      - '.github/workflows/**'
+  pull_request:
+    branches: [ main, develop ]
+    paths:
+      - 'backend/**'
+      - 'ui/**'
+      - 'infrastructure/**'
+  workflow_dispatch:
+  workflow_call:
+
+env:
+  PYTHON_VERSION: '3.11'
+  NODE_VERSION: '20'
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  # Job 1: Enhanced Secret Scanning
+  enhanced-secret-scan:
+    name: Enhanced Secret Scanning
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install enhanced secret scanning tools
+        run: |
+          # Install multiple secret detection tools
+          pip install detect-secrets truffleHog
+
+          # Install GitGuardian CLI
+          curl -1sLf https://cli.gitguardian.com/install.sh | sudo bash
+
+      - name: Run TruffleHog scan
+        run: |
+          trufflehog git https://github.com/${{ github.repository }}.git --json > trufflehog-results.json || true
+
+      - name: Run detect-secrets with enhanced configuration
+        run: |
+          # Enhanced baseline with custom plugins
+          detect-secrets scan \
+            --all-files \
+            --force-use-all-plugins \
+            --exclude-files '\.git/.*' \
+            --exclude-files 'node_modules/.*' \
+            --exclude-files '\.venv/.*' \
+            --baseline .secrets.baseline.enhanced
+
+          # Audit with JSON output
+          detect-secrets audit .secrets.baseline.enhanced \
+            --json --output enhanced-secrets-audit.json || true
+
+      - name: GitLeaks enhanced scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          config-path: .gitleaks.enhanced.toml
+
+      - name: Credential pattern analysis
+        run: |
+          # Custom regex patterns for Nova Forge specific secrets
+          cat > credential-patterns.txt << 'EOF'
+          # Nova Forge specific patterns
+          nova_forge_api_key_[a-zA-Z0-9]{32}
+          nova_forge_secret_[a-zA-Z0-9]{64}
+          NOVA_FORGE_TOKEN=[a-zA-Z0-9]{40}
+          vault_token_[a-zA-Z0-9-]{36}
+          postgres://.*:.*@.*:.*/.*
+          mongodb://.*:.*@.*:.*/.*
+          redis://.*:.*@.*:.*/.*
+          sk-[a-zA-Z0-9]{48}
+          xoxb-[0-9]{12}-[0-9]{12}-[a-zA-Z0-9]{24}
+          EOF
+
+          # Scan for custom patterns
+          grep -r -E -f credential-patterns.txt . \
+            --exclude-dir=.git \
+            --exclude-dir=node_modules \
+            --exclude-dir=.venv \
+            > custom-credential-scan.txt || true
+
+      - name: Upload enhanced secret scan results
+        uses: actions/upload-artifact@v3
+        with:
+          name: enhanced-secret-scan-results
+          path: |
+            trufflehog-results.json
+            .secrets.baseline.enhanced
+            enhanced-secrets-audit.json
+            custom-credential-scan.txt
+
+  # Job 2: Advanced Container Security
+  advanced-container-security:
+    name: Advanced Container Security
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+
+    strategy:
+      matrix:
+        component: [api, ui, orchestrator]
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build container image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend/forge_orchestrator
+          file: ./backend/forge_orchestrator/Dockerfile
+          tags: nova-forge/${{ matrix.component }}:security-scan
+          load: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Install advanced security tools
+        run: |
+          # Install Syft for SBOM generation
+          curl -sSfL https://raw.githubusercontent.com/anchore/syft/main/install.sh | sh -s -- -b /usr/local/bin
+
+          # Install Grype for vulnerability scanning
+          curl -sSfL https://raw.githubusercontent.com/anchore/grype/main/install.sh | sh -s -- -b /usr/local/bin
+
+          # Install Docker Bench Security
+          git clone https://github.com/docker/docker-bench-security.git
+
+          # Install Dockle for image linting
+          curl -L -o dockle.tar.gz https://github.com/goodwithtech/dockle/releases/latest/download/dockle_Linux-64bit.tar.gz
+          tar zxvf dockle.tar.gz
+          sudo mv dockle /usr/local/bin
+
+      - name: Generate SBOM
+        run: |
+          syft nova-forge/${{ matrix.component }}:security-scan \
+            -o spdx-json=sbom-${{ matrix.component }}.spdx.json \
+            -o syft-json=sbom-${{ matrix.component }}.syft.json
+
+      - name: Run Grype vulnerability scan
+        run: |
+          grype nova-forge/${{ matrix.component }}:security-scan \
+            -o json > grype-${{ matrix.component }}-results.json || true
+
+      - name: Run Trivy comprehensive scan
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: nova-forge/${{ matrix.component }}:security-scan
+          format: 'json'
+          output: 'trivy-${{ matrix.component }}-results.json'
+          severity: 'UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL'
+
+      - name: Run Dockle image linting
+        run: |
+          dockle --format json --output dockle-${{ matrix.component }}-results.json \
+            nova-forge/${{ matrix.component }}:security-scan || true
+
+      - name: Container configuration analysis
+        run: |
+          # Analyze Dockerfile security practices
+          cat > dockerfile-security-check.py << 'EOF'
+          import json
+          import re
+
+          def analyze_dockerfile(dockerfile_path):
+              findings = []
+
+              with open(dockerfile_path, 'r') as f:
+                  lines = f.readlines()
+
+              for i, line in enumerate(lines, 1):
+                  line = line.strip()
+
+                  # Check for running as root
+                  if line.startswith('USER') and 'root' in line:
+                      findings.append({
+                          'line': i,
+                          'issue': 'Running as root user',
+                          'severity': 'HIGH',
+                          'recommendation': 'Use non-root user'
+                      })
+
+                  # Check for privileged operations
+                  if '--privileged' in line:
+                      findings.append({
+                          'line': i,
+                          'issue': 'Privileged mode detected',
+                          'severity': 'CRITICAL',
+                          'recommendation': 'Avoid privileged containers'
+                      })
+
+                  # Check for latest tags
+                  if re.search(r'FROM.*:latest', line):
+                      findings.append({
+                          'line': i,
+                          'issue': 'Using latest tag',
+                          'severity': 'MEDIUM',
+                          'recommendation': 'Pin to specific version'
+                      })
+
+              return findings
+
+          # Analyze Dockerfile
+          findings = analyze_dockerfile('./backend/forge_orchestrator/Dockerfile')
+
+          with open('dockerfile-security-analysis.json', 'w') as f:
+              json.dump(findings, f, indent=2)
+          EOF
+
+          python dockerfile-security-check.py
+
+      - name: Upload advanced container security results
+        uses: actions/upload-artifact@v3
+        with:
+          name: advanced-container-security-${{ matrix.component }}
+          path: |
+            sbom-${{ matrix.component }}.*
+            grype-${{ matrix.component }}-results.json
+            trivy-${{ matrix.component }}-results.json
+            dockle-${{ matrix.component }}-results.json
+            dockerfile-security-analysis.json
+
+  # Job 3: Infrastructure Security Deep Scan
+  infrastructure-deep-scan:
+    name: Infrastructure Security Deep Scan
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install infrastructure security tools
+        run: |
+          # Install enhanced tools
+          pip install checkov terrascan
+
+          # Install kube-score
+          wget -O kube-score https://github.com/zegl/kube-score/releases/latest/download/kube-score_linux_amd64
+          chmod +x kube-score
+          sudo mv kube-score /usr/local/bin/
+
+          # Install OPA for policy validation
+          curl -L -o opa https://openpolicyagent.org/downloads/v0.57.0/opa_linux_amd64_static
+          chmod +x opa
+          sudo mv opa /usr/local/bin/
+
+          # Install kubesec
+          curl -sSfL https://github.com/controlplaneio/kubesec/releases/latest/download/kubesec_linux_amd64.tar.gz | tar xz
+          sudo mv kubesec /usr/local/bin/
+
+      - name: Run Checkov with enhanced rules
+        run: |
+          # Kubernetes manifests
+          checkov -d infrastructure/k8s/ \
+            --framework kubernetes \
+            --output json \
+            --output-file checkov-k8s-enhanced.json \
+            --check CKV_K8S_8,CKV_K8S_9,CKV_K8S_10,CKV_K8S_11,CKV_K8S_12,CKV_K8S_13,CKV_K8S_14,CKV_K8S_15 || true
+
+          # Dockerfile security
+          checkov -f backend/forge_orchestrator/Dockerfile \
+            --framework dockerfile \
+            --output json \
+            --output-file checkov-dockerfile-enhanced.json || true
+
+          # Helm charts
+          if [ -d "infrastructure/helm" ]; then
+            checkov -d infrastructure/helm/ \
+              --framework helm \
+              --output json \
+              --output-file checkov-helm-enhanced.json || true
+          fi
+
+      - name: Run kube-score advanced analysis
+        run: |
+          find infrastructure/k8s -name "*.yaml" -o -name "*.yml" | while read file; do
+            echo "Analyzing $file"
+            kubesec scan "$file" > "kubesec-$(basename $file).json" || true
+            kube-score score "$file" --output-format json > "kube-score-$(basename $file).json" || true
+          done
+
+      - name: Kubernetes RBAC analysis
+        run: |
+          # Analyze RBAC permissions
+          cat > rbac-analyzer.py << 'EOF'
+          import yaml
+          import json
+          import glob
+
+          def analyze_rbac():
+              findings = []
+              rbac_files = glob.glob('infrastructure/k8s/**/*.yaml', recursive=True)
+
+              for file_path in rbac_files:
+                  try:
+                      with open(file_path, 'r') as f:
+                          docs = yaml.safe_load_all(f)
+
+                          for doc in docs:
+                              if not doc:
+                                  continue
+
+                              kind = doc.get('kind', '')
+
+                              if kind in ['ClusterRole', 'Role']:
+                                  rules = doc.get('rules', [])
+                                  for rule in rules:
+                                      verbs = rule.get('verbs', [])
+                                      resources = rule.get('resources', [])
+
+                                      # Check for overly permissive rules
+                                      if '*' in verbs:
+                                          findings.append({
+                                              'file': file_path,
+                                              'type': 'Overly permissive RBAC',
+                                              'severity': 'HIGH',
+                                              'details': f'Wildcard verbs in {doc.get("metadata", {}).get("name", "unknown")}'
+                                          })
+
+                                      if '*' in resources:
+                                          findings.append({
+                                              'file': file_path,
+                                              'type': 'Overly permissive RBAC',
+                                              'severity': 'HIGH',
+                                              'details': f'Wildcard resources in {doc.get("metadata", {}).get("name", "unknown")}'
+                                          })
+                  except Exception as e:
+                      print(f"Error analyzing {file_path}: {e}")
+
+              return findings
+
+          findings = analyze_rbac()
+          with open('rbac-analysis.json', 'w') as f:
+              json.dump(findings, f, indent=2)
+          EOF
+
+          pip install pyyaml
+          python rbac-analyzer.py
+
+      - name: Network policy analysis
+        run: |
+          # Check for network policies and segmentation
+          cat > network-policy-analyzer.py << 'EOF'
+          import yaml
+          import json
+          import glob
+
+          def analyze_network_policies():
+              findings = []
+              namespaces = set()
+              network_policies = []
+
+              files = glob.glob('infrastructure/k8s/**/*.yaml', recursive=True)
+
+              for file_path in files:
+                  try:
+                      with open(file_path, 'r') as f:
+                          docs = yaml.safe_load_all(f)
+
+                          for doc in docs:
+                              if not doc:
+                                  continue
+
+                              kind = doc.get('kind', '')
+
+                              if kind == 'Namespace':
+                                  namespace = doc.get('metadata', {}).get('name', '')
+                                  namespaces.add(namespace)
+
+                              elif kind == 'NetworkPolicy':
+                                  network_policies.append(doc)
+                  except Exception as e:
+                      continue
+
+              # Check if all namespaces have network policies
+              policy_namespaces = {np.get('metadata', {}).get('namespace', '') for np in network_policies}
+
+              for namespace in namespaces:
+                  if namespace not in policy_namespaces and not namespace.endswith('-system'):
+                      findings.append({
+                          'type': 'Missing network policy',
+                          'severity': 'MEDIUM',
+                          'namespace': namespace,
+                          'recommendation': 'Implement network segmentation'
+                      })
+
+              return findings
+
+          findings = analyze_network_policies()
+          with open('network-policy-analysis.json', 'w') as f:
+              json.dump(findings, f, indent=2)
+          EOF
+
+          python network-policy-analyzer.py
+
+      - name: Upload infrastructure deep scan results
+        uses: actions/upload-artifact@v3
+        with:
+          name: infrastructure-deep-scan-results
+          path: |
+            checkov-*-enhanced.json
+            kubesec-*.json
+            kube-score-*.json
+            rbac-analysis.json
+            network-policy-analysis.json
+
+  # Job 4: Compliance Validation
+  compliance-validation:
+    name: Compliance Validation
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install compliance tools
+        run: |
+          pip install compliance-checker
+
+      - name: GDPR compliance check
+        run: |
+          # Check for GDPR compliance patterns
+          cat > gdpr-checker.py << 'EOF'
+          import re
+          import json
+          import glob
+
+          def check_gdpr_compliance():
+              findings = []
+
+              # Patterns that may indicate personal data handling
+              patterns = {
+                  'email': r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b',
+                  'phone': r'\b\d{3}[-.]?\d{3}[-.]?\d{4}\b',
+                  'ssn': r'\b\d{3}-\d{2}-\d{4}\b',
+                  'credit_card': r'\b\d{4}[-\s]?\d{4}[-\s]?\d{4}[-\s]?\d{4}\b'
+              }
+
+              # Check for data handling in code
+              code_files = glob.glob('backend/**/*.py', recursive=True)
+
+              for file_path in code_files:
+                  try:
+                      with open(file_path, 'r') as f:
+                          content = f.read()
+
+                          # Check for data collection without consent
+                          if re.search(r'collect.*personal.*data', content, re.I):
+                              findings.append({
+                                  'file': file_path,
+                                  'issue': 'Potential personal data collection',
+                                  'severity': 'MEDIUM',
+                                  'recommendation': 'Ensure proper consent mechanism'
+                              })
+
+                          # Check for data retention
+                          if re.search(r'delete.*user.*data', content, re.I):
+                              findings.append({
+                                  'file': file_path,
+                                  'issue': 'Data deletion mechanism found',
+                                  'severity': 'INFO',
+                                  'note': 'Good practice for GDPR compliance'
+                              })
+                  except Exception as e:
+                      continue
+
+              return findings
+
+          findings = check_gdpr_compliance()
+          with open('gdpr-compliance.json', 'w') as f:
+              json.dump(findings, f, indent=2)
+          EOF
+
+          python gdpr-checker.py
+
+      - name: SOX compliance validation
+        run: |
+          # Check for audit trail and access controls
+          cat > sox-checker.py << 'EOF'
+          import json
+          import glob
+          import re
+
+          def check_sox_compliance():
+              findings = []
+
+              # Check for audit logging
+              code_files = glob.glob('backend/**/*.py', recursive=True)
+              audit_logging_found = False
+
+              for file_path in code_files:
+                  try:
+                      with open(file_path, 'r') as f:
+                          content = f.read()
+
+                          if re.search(r'audit.*log|log.*audit', content, re.I):
+                              audit_logging_found = True
+                              findings.append({
+                                  'file': file_path,
+                                  'issue': 'Audit logging implementation',
+                                  'severity': 'INFO',
+                                  'note': 'Good practice for SOX compliance'
+                              })
+                  except Exception:
+                      continue
+
+              if not audit_logging_found:
+                  findings.append({
+                      'issue': 'No audit logging detected',
+                      'severity': 'HIGH',
+                      'recommendation': 'Implement comprehensive audit logging'
+                  })
+
+              return findings
+
+          findings = check_sox_compliance()
+          with open('sox-compliance.json', 'w') as f:
+              json.dump(findings, f, indent=2)
+          EOF
+
+          python sox-checker.py
+
+      - name: Upload compliance validation results
+        uses: actions/upload-artifact@v3
+        with:
+          name: compliance-validation-results
+          path: |
+            gdpr-compliance.json
+            sox-compliance.json
+
+  # Job 5: Security Gate with Enhanced Criteria
+  enhanced-security-gate:
+    name: Enhanced Security Gate
+    runs-on: ubuntu-latest
+    needs: [enhanced-secret-scan, advanced-container-security, infrastructure-deep-scan, compliance-validation]
+    if: always()
+
+    steps:
+      - name: Download all scan results
+        uses: actions/download-artifact@v3
+        with:
+          path: security-results/
+
+      - name: Enhanced security gate evaluation
+        run: |
+          echo "🔒 Evaluating enhanced security gate criteria..."
+
+          GATE_PASSED=true
+          CRITICAL_ISSUES=0
+          HIGH_ISSUES=0
+          MEDIUM_ISSUES=0
+
+          # Create comprehensive security report
+          cat > enhanced-security-gate-report.md << 'EOF'
+          # Enhanced Security Gate Report
+
+          **Scan Date:** $(date -u +"%Y-%m-%d %H:%M:%S UTC")
+          **Repository:** ${{ github.repository }}
+          **Branch:** ${{ github.ref_name }}
+          **Commit:** ${{ github.sha }}
+
+          ## Gate Criteria Evaluation
+
+          EOF
+
+          # Check for critical vulnerabilities
+          if find security-results/ -name "*.json" -exec grep -l "CRITICAL" {} \; | head -1; then
+            echo "❌ Critical vulnerabilities found"
+            CRITICAL_ISSUES=$((CRITICAL_ISSUES + 1))
+            GATE_PASSED=false
+          fi
+
+          # Check for high severity issues
+          HIGH_COUNT=$(find security-results/ -name "*.json" -exec grep -c "HIGH" {} \; | awk '{sum += $1} END {print sum}' || echo 0)
+          if [ "$HIGH_COUNT" -gt 5 ]; then
+            echo "⚠️  Too many high severity issues ($HIGH_COUNT > 5)"
+            HIGH_ISSUES=$HIGH_COUNT
+            GATE_PASSED=false
+          fi
+
+          # Check for exposed secrets
+          if find security-results/ -name "*secret*" -exec grep -l "True\|FOUND" {} \; | head -1; then
+            echo "❌ Secrets detected"
+            CRITICAL_ISSUES=$((CRITICAL_ISSUES + 1))
+            GATE_PASSED=false
+          fi
+
+          # Check container security
+          if find security-results/ -name "*dockle*" -exec grep -l "FATAL\|WARN" {} \; | head -1; then
+            echo "⚠️  Container security issues detected"
+            MEDIUM_ISSUES=$((MEDIUM_ISSUES + 1))
+          fi
+
+          # Check RBAC issues
+          if find security-results/ -name "*rbac*" -exec grep -l "HIGH" {} \; | head -1; then
+            echo "⚠️  RBAC security issues detected"
+            HIGH_ISSUES=$((HIGH_ISSUES + 1))
+          fi
+
+          # Generate final report
+          cat >> enhanced-security-gate-report.md << EOF
+          | Criteria | Status | Count |
+          |----------|--------|-------|
+          | Critical Issues | $([ $CRITICAL_ISSUES -eq 0 ] && echo "✅ PASS" || echo "❌ FAIL") | $CRITICAL_ISSUES |
+          | High Severity Issues | $([ $HIGH_ISSUES -le 5 ] && echo "✅ PASS" || echo "❌ FAIL") | $HIGH_ISSUES |
+          | Medium Severity Issues | 📊 INFO | $MEDIUM_ISSUES |
+          | Secrets Exposed | $([ $(find security-results/ -name "*secret*" -exec grep -c "True\|FOUND" {} \; | wc -l) -eq 0 ] && echo "✅ PASS" || echo "❌ FAIL") | - |
+
+          ## Overall Gate Status: $([ "$GATE_PASSED" = "true" ] && echo "✅ PASSED" || echo "❌ FAILED")
+          EOF
+
+          echo "CRITICAL_ISSUES=$CRITICAL_ISSUES" >> $GITHUB_ENV
+          echo "HIGH_ISSUES=$HIGH_ISSUES" >> $GITHUB_ENV
+          echo "MEDIUM_ISSUES=$MEDIUM_ISSUES" >> $GITHUB_ENV
+          echo "GATE_PASSED=$GATE_PASSED" >> $GITHUB_ENV
+
+          if [ "$GATE_PASSED" = "true" ]; then
+            echo "✅ Enhanced security gate passed - safe to deploy"
+            exit 0
+          else
+            echo "❌ Enhanced security gate failed - deployment blocked"
+            exit 1
+          fi
+
+      - name: Upload enhanced security gate report
+        uses: actions/upload-artifact@v3
+        with:
+          name: enhanced-security-gate-report
+          path: enhanced-security-gate-report.md
+
+      - name: Comment PR with enhanced security summary
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const report = fs.readFileSync('enhanced-security-gate-report.md', 'utf8');
+
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: `## 🔒 Enhanced Security Gate Results\n\n${report}\n\n**Gate Status:** ${process.env.GATE_PASSED === 'true' ? '✅ PASSED' : '❌ FAILED'}`
+            });
+
+  # Job 6: Security Metrics Collection
+  security-metrics:
+    name: Security Metrics Collection
+    runs-on: ubuntu-latest
+    needs: [enhanced-security-gate]
+    if: always()
+
+    steps:
+      - name: Collect security metrics
+        run: |
+          # Collect metrics for monitoring and trending
+          cat > security-metrics.json << EOF
+          {
+            "timestamp": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+            "repository": "${{ github.repository }}",
+            "branch": "${{ github.ref_name }}",
+            "commit": "${{ github.sha }}",
+            "security_gate_status": "${{ env.GATE_PASSED }}",
+            "critical_issues": ${{ env.CRITICAL_ISSUES }},
+            "high_issues": ${{ env.HIGH_ISSUES }},
+            "medium_issues": ${{ env.MEDIUM_ISSUES }},
+            "scan_types": [
+              "secret_scanning",
+              "container_security",
+              "infrastructure_security",
+              "compliance_validation"
+            ]
+          }
+          EOF
+
+      - name: Upload security metrics
+        uses: actions/upload-artifact@v3
+        with:
+          name: security-metrics
+          path: security-metrics.json

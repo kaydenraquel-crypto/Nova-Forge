@@ -1,0 +1,1463 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nova-forge-disaster-recovery
+  labels:
+    name: nova-forge-disaster-recovery
+    component: disaster-recovery
+    layer: infrastructure
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backup-automation-controller
+  namespace: nova-forge-disaster-recovery
+  labels:
+    app: backup-automation-controller
+    component: disaster-recovery
+    layer: infrastructure
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: backup-automation-controller
+  template:
+    metadata:
+      labels:
+        app: backup-automation-controller
+        component: disaster-recovery
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: backup-automation-controller
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app
+                  operator: In
+                  values:
+                  - backup-automation-controller
+              topologyKey: kubernetes.io/hostname
+      containers:
+      - name: backup-controller
+        image: nova-forge/backup-automation:v1.0
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        - containerPort: 9000
+          name: grpc
+          protocol: TCP
+        env:
+        - name: BACKUP_STRATEGY
+          value: "multi-region"
+        - name: BACKUP_RETENTION_DAYS
+          value: "30"
+        - name: BACKUP_SCHEDULE
+          value: "0 2 * * *"  # Daily at 2 AM
+        - name: INCREMENTAL_SCHEDULE
+          value: "0 */6 * * *"  # Every 6 hours
+        - name: AWS_S3_BUCKET
+          valueFrom:
+            secretKeyRef:
+              name: backup-storage-secrets
+              key: s3-bucket
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: backup-storage-secrets
+              key: aws-access-key-id
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: backup-storage-secrets
+              key: aws-secret-access-key
+        - name: AWS_REGION
+          valueFrom:
+            secretKeyRef:
+              name: backup-storage-secrets
+              key: aws-region
+        - name: GCP_PROJECT_ID
+          valueFrom:
+            secretKeyRef:
+              name: backup-storage-secrets
+              key: gcp-project-id
+        - name: GCP_BUCKET
+          valueFrom:
+            secretKeyRef:
+              name: backup-storage-secrets
+              key: gcp-bucket
+        - name: AZURE_STORAGE_ACCOUNT
+          valueFrom:
+            secretKeyRef:
+              name: backup-storage-secrets
+              key: azure-storage-account
+        - name: AZURE_CONTAINER
+          valueFrom:
+            secretKeyRef:
+              name: backup-storage-secrets
+              key: azure-container
+        - name: ENCRYPTION_KEY
+          valueFrom:
+            secretKeyRef:
+              name: backup-encryption-secrets
+              key: encryption-key
+        - name: BACKUP_VERIFICATION_ENABLED
+          value: "true"
+        - name: MONITORING_ENABLED
+          value: "true"
+        - name: PROMETHEUS_PUSHGATEWAY
+          value: "http://prometheus-pushgateway:9091"
+        - name: SLACK_WEBHOOK_URL
+          valueFrom:
+            secretKeyRef:
+              name: backup-notification-secrets
+              key: slack-webhook-url
+        - name: EMAIL_SMTP_SERVER
+          valueFrom:
+            secretKeyRef:
+              name: backup-notification-secrets
+              key: smtp-server
+        - name: EMAIL_RECIPIENTS
+          valueFrom:
+            secretKeyRef:
+              name: backup-notification-secrets
+              key: email-recipients
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: backup-database-secrets
+              key: database-url
+        - name: REDIS_URL
+          valueFrom:
+            secretKeyRef:
+              name: backup-database-secrets
+              key: redis-url
+        resources:
+          requests:
+            memory: "1Gi"
+            cpu: "500m"
+            ephemeral-storage: "2Gi"
+          limits:
+            memory: "4Gi"
+            cpu: "2000m"
+            ephemeral-storage: "20Gi"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: http
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: http
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+        startupProbe:
+          httpGet:
+            path: /startup
+            port: http
+          initialDelaySeconds: 15
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 30
+        volumeMounts:
+        - name: backup-config
+          mountPath: /config
+          readOnly: true
+        - name: backup-scripts
+          mountPath: /scripts
+          readOnly: true
+        - name: backup-data
+          mountPath: /backup-data
+        - name: backup-logs
+          mountPath: /logs
+        - name: gcp-credentials
+          mountPath: /gcp-credentials
+          readOnly: true
+        - name: azure-credentials
+          mountPath: /azure-credentials
+          readOnly: true
+        - name: tmp-volume
+          mountPath: /tmp
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: false
+          capabilities:
+            drop:
+            - ALL
+      - name: backup-scheduler
+        image: nova-forge/backup-scheduler:v1.0
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 9001
+          name: scheduler
+          protocol: TCP
+        env:
+        - name: CONTROLLER_ENDPOINT
+          value: "http://localhost:8080"
+        - name: SCHEDULE_CONFIG_PATH
+          value: "/config/schedule.yaml"
+        - name: TIMEZONE
+          value: "UTC"
+        - name: SCHEDULER_ENABLED
+          value: "true"
+        - name: HEALTH_CHECK_ENABLED
+          value: "true"
+        - name: CONCURRENT_BACKUPS_LIMIT
+          value: "3"
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "100m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+        volumeMounts:
+        - name: backup-config
+          mountPath: /config
+          readOnly: true
+        - name: scheduler-cache
+          mountPath: /cache
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+      - name: backup-monitor
+        image: nova-forge/backup-monitor:v1.0
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 9002
+          name: monitor
+          protocol: TCP
+        env:
+        - name: CONTROLLER_ENDPOINT
+          value: "http://localhost:8080"
+        - name: MONITORING_INTERVAL
+          value: "60s"
+        - name: ALERT_THRESHOLD_FAILURE_RATE
+          value: "0.1"
+        - name: ALERT_THRESHOLD_BACKUP_AGE_HOURS
+          value: "26"
+        - name: METRICS_COLLECTION_ENABLED
+          value: "true"
+        - name: PROMETHEUS_PUSHGATEWAY
+          value: "http://prometheus-pushgateway:9091"
+        resources:
+          requests:
+            memory: "128Mi"
+            cpu: "50m"
+          limits:
+            memory: "256Mi"
+            cpu: "200m"
+        volumeMounts:
+        - name: monitor-cache
+          mountPath: /cache
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+      volumes:
+      - name: backup-config
+        configMap:
+          name: backup-automation-config
+      - name: backup-scripts
+        configMap:
+          name: backup-scripts-config
+      - name: backup-data
+        persistentVolumeClaim:
+          claimName: backup-data-pvc
+      - name: backup-logs
+        persistentVolumeClaim:
+          claimName: backup-logs-pvc
+      - name: gcp-credentials
+        secret:
+          secretName: gcp-service-account-key
+      - name: azure-credentials
+        secret:
+          secretName: azure-storage-key
+      - name: tmp-volume
+        emptyDir:
+          sizeLimit: 10Gi
+      - name: scheduler-cache
+        emptyDir:
+          sizeLimit: 256Mi
+      - name: monitor-cache
+        emptyDir:
+          sizeLimit: 128Mi
+      nodeSelector:
+        workload-type: disaster-recovery
+        storage-tier: high-performance
+      tolerations:
+      - key: "disaster-recovery-workload"
+        operator: "Equal"
+        value: "true"
+        effect: "NoSchedule"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: multi-region-failover-controller
+  namespace: nova-forge-disaster-recovery
+  labels:
+    app: multi-region-failover-controller
+    component: disaster-recovery
+    layer: infrastructure
+spec:
+  replicas: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: multi-region-failover-controller
+  template:
+    metadata:
+      labels:
+        app: multi-region-failover-controller
+        component: disaster-recovery
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: multi-region-failover-controller
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: failover-controller
+        image: nova-forge/multi-region-failover:v1.0
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        - containerPort: 9090
+          name: grpc
+          protocol: TCP
+        env:
+        - name: PRIMARY_REGION
+          value: "us-east-1"
+        - name: SECONDARY_REGIONS
+          value: "us-west-2,eu-west-1"
+        - name: FAILOVER_MODE
+          value: "automatic"
+        - name: HEALTH_CHECK_INTERVAL
+          value: "30s"
+        - name: FAILOVER_THRESHOLD
+          value: "3"
+        - name: RECOVERY_CHECK_INTERVAL
+          value: "60s"
+        - name: DNS_PROVIDER
+          value: "route53"
+        - name: LOAD_BALANCER_PROVIDER
+          value: "aws-alb"
+        - name: DATABASE_PROVIDER
+          value: "rds"
+        - name: STORAGE_PROVIDER
+          value: "s3"
+        - name: MONITORING_ENABLED
+          value: "true"
+        - name: PROMETHEUS_ENDPOINT
+          value: "http://enhanced-prometheus-service:9090"
+        - name: GRAFANA_ENDPOINT
+          value: "http://enhanced-grafana-service:3000"
+        - name: ALERTMANAGER_ENDPOINT
+          value: "http://alertmanager:9093"
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: failover-aws-secrets
+              key: access-key-id
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: failover-aws-secrets
+              key: secret-access-key
+        - name: GCP_PROJECT_ID
+          valueFrom:
+            secretKeyRef:
+              name: failover-gcp-secrets
+              key: project-id
+        - name: AZURE_SUBSCRIPTION_ID
+          valueFrom:
+            secretKeyRef:
+              name: failover-azure-secrets
+              key: subscription-id
+        - name: SLACK_WEBHOOK_URL
+          valueFrom:
+            secretKeyRef:
+              name: failover-notification-secrets
+              key: slack-webhook-url
+        - name: PAGERDUTY_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: failover-notification-secrets
+              key: pagerduty-api-key
+        resources:
+          requests:
+            memory: "1Gi"
+            cpu: "500m"
+            ephemeral-storage: "1Gi"
+          limits:
+            memory: "4Gi"
+            cpu: "2000m"
+            ephemeral-storage: "10Gi"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: http
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: http
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+        volumeMounts:
+        - name: failover-config
+          mountPath: /config
+          readOnly: true
+        - name: failover-scripts
+          mountPath: /scripts
+          readOnly: true
+        - name: failover-data
+          mountPath: /data
+        - name: cloud-credentials
+          mountPath: /cloud-credentials
+          readOnly: true
+        - name: tmp-volume
+          mountPath: /tmp
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: false
+          capabilities:
+            drop:
+            - ALL
+      - name: region-health-monitor
+        image: nova-forge/region-health-monitor:v1.0
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 9001
+          name: health-monitor
+          protocol: TCP
+        env:
+        - name: FAILOVER_CONTROLLER_ENDPOINT
+          value: "http://localhost:8080"
+        - name: REGIONS_TO_MONITOR
+          value: "us-east-1,us-west-2,eu-west-1"
+        - name: HEALTH_CHECK_ENDPOINTS
+          value: "https://api-us-east-1.nova-forge.io/health,https://api-us-west-2.nova-forge.io/health,https://api-eu-west-1.nova-forge.io/health"
+        - name: CHECK_INTERVAL
+          value: "15s"
+        - name: TIMEOUT
+          value: "10s"
+        - name: RETRY_COUNT
+          value: "3"
+        - name: ALERT_ON_FAILURE
+          value: "true"
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "100m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+        volumeMounts:
+        - name: health-monitor-cache
+          mountPath: /cache
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+      volumes:
+      - name: failover-config
+        configMap:
+          name: multi-region-failover-config
+      - name: failover-scripts
+        configMap:
+          name: failover-scripts-config
+      - name: failover-data
+        persistentVolumeClaim:
+          claimName: failover-data-pvc
+      - name: cloud-credentials
+        projected:
+          sources:
+          - secret:
+              name: failover-aws-secrets
+          - secret:
+              name: failover-gcp-secrets
+          - secret:
+              name: failover-azure-secrets
+      - name: tmp-volume
+        emptyDir:
+          sizeLimit: 1Gi
+      - name: health-monitor-cache
+        emptyDir:
+          sizeLimit: 128Mi
+      nodeSelector:
+        workload-type: disaster-recovery
+      tolerations:
+      - key: "disaster-recovery-workload"
+        operator: "Equal"
+        value: "true"
+        effect: "NoSchedule"
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: database-backup-job
+  namespace: nova-forge-disaster-recovery
+  labels:
+    app: database-backup-job
+    component: disaster-recovery
+spec:
+  schedule: "0 2 * * *"  # Daily at 2 AM UTC
+  timeZone: "UTC"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 5
+  failedJobsHistoryLimit: 3
+  suspend: false
+  jobTemplate:
+    spec:
+      parallelism: 1
+      completions: 1
+      backoffLimit: 3
+      activeDeadlineSeconds: 7200  # 2 hours
+      template:
+        metadata:
+          labels:
+            app: database-backup-job
+            component: disaster-recovery
+        spec:
+          serviceAccountName: database-backup-job
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          restartPolicy: OnFailure
+          containers:
+          - name: postgres-backup
+            image: postgres:15-alpine
+            imagePullPolicy: IfNotPresent
+            env:
+            - name: PGHOST
+              valueFrom:
+                secretKeyRef:
+                  name: database-backup-secrets
+                  key: postgres-host
+            - name: PGPORT
+              valueFrom:
+                secretKeyRef:
+                  name: database-backup-secrets
+                  key: postgres-port
+            - name: PGUSER
+              valueFrom:
+                secretKeyRef:
+                  name: database-backup-secrets
+                  key: postgres-username
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: database-backup-secrets
+                  key: postgres-password
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: backup-storage-secrets
+                  key: aws-access-key-id
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: backup-storage-secrets
+                  key: aws-secret-access-key
+            - name: AWS_DEFAULT_REGION
+              valueFrom:
+                secretKeyRef:
+                  name: backup-storage-secrets
+                  key: aws-region
+            - name: S3_BUCKET
+              valueFrom:
+                secretKeyRef:
+                  name: backup-storage-secrets
+                  key: s3-bucket
+            - name: BACKUP_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: backup-encryption-secrets
+                  key: encryption-key
+            command:
+            - /bin/sh
+            - -c
+            - |
+              set -e
+              echo "Starting PostgreSQL backup..."
+
+              # Create backup filename with timestamp
+              TIMESTAMP=$(date +%Y%m%d_%H%M%S)
+              BACKUP_FILE="nova_forge_postgres_backup_${TIMESTAMP}.sql"
+              ENCRYPTED_FILE="${BACKUP_FILE}.enc"
+
+              # Create full database backup
+              echo "Creating database dump..."
+              pg_dumpall --clean --if-exists --quote-all-identifiers > "/tmp/${BACKUP_FILE}"
+
+              # Encrypt the backup
+              echo "Encrypting backup..."
+              openssl enc -aes-256-cbc -salt -in "/tmp/${BACKUP_FILE}" -out "/tmp/${ENCRYPTED_FILE}" -pass "pass:${BACKUP_ENCRYPTION_KEY}"
+
+              # Upload to S3
+              echo "Uploading to S3..."
+              aws s3 cp "/tmp/${ENCRYPTED_FILE}" "s3://${S3_BUCKET}/database-backups/${ENCRYPTED_FILE}" --storage-class STANDARD_IA
+
+              # Upload to multiple regions for redundancy
+              aws s3 cp "/tmp/${ENCRYPTED_FILE}" "s3://${S3_BUCKET}-us-west-2/database-backups/${ENCRYPTED_FILE}" --region us-west-2 --storage-class STANDARD_IA
+              aws s3 cp "/tmp/${ENCRYPTED_FILE}" "s3://${S3_BUCKET}-eu-west-1/database-backups/${ENCRYPTED_FILE}" --region eu-west-1 --storage-class STANDARD_IA
+
+              # Verify backup integrity
+              echo "Verifying backup integrity..."
+              aws s3api head-object --bucket "${S3_BUCKET}" --key "database-backups/${ENCRYPTED_FILE}"
+
+              # Clean up local files
+              rm -f "/tmp/${BACKUP_FILE}" "/tmp/${ENCRYPTED_FILE}"
+
+              # Send success notification
+              curl -X POST "${SLACK_WEBHOOK_URL}" \
+                -H 'Content-type: application/json' \
+                --data "{\"text\":\"✅ Database backup completed successfully: ${ENCRYPTED_FILE}\"}" || true
+
+              echo "Database backup completed successfully!"
+            resources:
+              requests:
+                memory: "1Gi"
+                cpu: "500m"
+                ephemeral-storage: "10Gi"
+              limits:
+                memory: "4Gi"
+                cpu: "2000m"
+                ephemeral-storage: "50Gi"
+            volumeMounts:
+            - name: backup-temp
+              mountPath: /tmp
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: false
+              capabilities:
+                drop:
+                - ALL
+          volumes:
+          - name: backup-temp
+            emptyDir:
+              sizeLimit: 50Gi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: application-backup-job
+  namespace: nova-forge-disaster-recovery
+  labels:
+    app: application-backup-job
+    component: disaster-recovery
+spec:
+  schedule: "0 3 * * *"  # Daily at 3 AM UTC
+  timeZone: "UTC"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 5
+  failedJobsHistoryLimit: 3
+  suspend: false
+  jobTemplate:
+    spec:
+      parallelism: 1
+      completions: 1
+      backoffLimit: 3
+      activeDeadlineSeconds: 10800  # 3 hours
+      template:
+        metadata:
+          labels:
+            app: application-backup-job
+            component: disaster-recovery
+        spec:
+          serviceAccountName: application-backup-job
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          restartPolicy: OnFailure
+          containers:
+          - name: application-backup
+            image: nova-forge/application-backup:v1.0
+            imagePullPolicy: Always
+            env:
+            - name: BACKUP_TYPE
+              value: "full"
+            - name: NAMESPACES_TO_BACKUP
+              value: "nova-forge,nova-forge-testing,nova-forge-security,nova-forge-performance,nova-forge-governance,nova-forge-observability"
+            - name: VELERO_NAMESPACE
+              value: "velero"
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: backup-storage-secrets
+                  key: aws-access-key-id
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: backup-storage-secrets
+                  key: aws-secret-access-key
+            - name: AWS_DEFAULT_REGION
+              valueFrom:
+                secretKeyRef:
+                  name: backup-storage-secrets
+                  key: aws-region
+            - name: S3_BUCKET
+              valueFrom:
+                secretKeyRef:
+                  name: backup-storage-secrets
+                  key: s3-bucket
+            - name: BACKUP_RETENTION_DAYS
+              value: "30"
+            - name: SLACK_WEBHOOK_URL
+              valueFrom:
+                secretKeyRef:
+                  name: backup-notification-secrets
+                  key: slack-webhook-url
+            command:
+            - /bin/sh
+            - -c
+            - |
+              set -e
+              echo "Starting application backup..."
+
+              # Create backup name with timestamp
+              TIMESTAMP=$(date +%Y%m%d-%H%M%S)
+              BACKUP_NAME="nova-forge-app-backup-${TIMESTAMP}"
+
+              # Create Velero backup
+              echo "Creating Velero backup: ${BACKUP_NAME}"
+              velero backup create "${BACKUP_NAME}" \
+                --include-namespaces="${NAMESPACES_TO_BACKUP}" \
+                --storage-location=default \
+                --volume-snapshot-locations=default \
+                --ttl=720h \
+                --wait
+
+              # Verify backup completed successfully
+              BACKUP_STATUS=$(velero backup get "${BACKUP_NAME}" -o jsonpath='{.status.phase}')
+              if [ "${BACKUP_STATUS}" != "Completed" ]; then
+                echo "Backup failed with status: ${BACKUP_STATUS}"
+                curl -X POST "${SLACK_WEBHOOK_URL}" \
+                  -H 'Content-type: application/json' \
+                  --data "{\"text\":\"❌ Application backup failed: ${BACKUP_NAME} - Status: ${BACKUP_STATUS}\"}" || true
+                exit 1
+              fi
+
+              # Get backup details
+              BACKUP_SIZE=$(velero backup describe "${BACKUP_NAME}" --details | grep "Backup Size" | awk '{print $3}')
+
+              # Send success notification
+              curl -X POST "${SLACK_WEBHOOK_URL}" \
+                -H 'Content-type: application/json' \
+                --data "{\"text\":\"✅ Application backup completed successfully: ${BACKUP_NAME} (Size: ${BACKUP_SIZE})\"}" || true
+
+              echo "Application backup completed successfully!"
+            resources:
+              requests:
+                memory: "512Mi"
+                cpu: "250m"
+              limits:
+                memory: "2Gi"
+                cpu: "1000m"
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                - ALL
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backup-automation-service
+  namespace: nova-forge-disaster-recovery
+  labels:
+    app: backup-automation-controller
+    component: disaster-recovery
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "8080"
+spec:
+  selector:
+    app: backup-automation-controller
+  ports:
+  - name: http
+    port: 8080
+    targetPort: 8080
+    protocol: TCP
+  - name: grpc
+    port: 9000
+    targetPort: 9000
+    protocol: TCP
+  - name: scheduler
+    port: 9001
+    targetPort: 9001
+    protocol: TCP
+  - name: monitor
+    port: 9002
+    targetPort: 9002
+    protocol: TCP
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: multi-region-failover-service
+  namespace: nova-forge-disaster-recovery
+  labels:
+    app: multi-region-failover-controller
+    component: disaster-recovery
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "8080"
+spec:
+  selector:
+    app: multi-region-failover-controller
+  ports:
+  - name: http
+    port: 8080
+    targetPort: 8080
+    protocol: TCP
+  - name: grpc
+    port: 9090
+    targetPort: 9090
+    protocol: TCP
+  - name: health-monitor
+    port: 9001
+    targetPort: 9001
+    protocol: TCP
+  type: ClusterIP
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: backup-automation-controller
+  namespace: nova-forge-disaster-recovery
+  labels:
+    app: backup-automation-controller
+    component: disaster-recovery
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: multi-region-failover-controller
+  namespace: nova-forge-disaster-recovery
+  labels:
+    app: multi-region-failover-controller
+    component: disaster-recovery
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: database-backup-job
+  namespace: nova-forge-disaster-recovery
+  labels:
+    app: database-backup-job
+    component: disaster-recovery
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: application-backup-job
+  namespace: nova-forge-disaster-recovery
+  labels:
+    app: application-backup-job
+    component: disaster-recovery
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: backup-automation-role
+  labels:
+    app: backup-automation-controller
+    component: disaster-recovery
+rules:
+- apiGroups: [""]
+  resources: ["pods", "services", "endpoints", "persistentvolumeclaims", "persistentvolumes", "secrets", "configmaps", "namespaces"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: ["apps"]
+  resources: ["deployments", "daemonsets", "replicasets", "statefulsets"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: ["batch"]
+  resources: ["jobs", "cronjobs"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: ["extensions", "networking.k8s.io"]
+  resources: ["ingresses", "networkpolicies"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: ["velero.io"]
+  resources: ["backups", "restores", "schedules", "backupstoragelocations", "volumesnapshotlocations"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: ["snapshot.storage.k8s.io"]
+  resources: ["volumesnapshots", "volumesnapshotcontents", "volumesnapshotclasses"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: multi-region-failover-role
+  labels:
+    app: multi-region-failover-controller
+    component: disaster-recovery
+rules:
+- apiGroups: [""]
+  resources: ["services", "endpoints", "nodes"]
+  verbs: ["get", "list", "watch", "update", "patch"]
+- apiGroups: ["apps"]
+  resources: ["deployments", "replicasets"]
+  verbs: ["get", "list", "watch", "update", "patch", "scale"]
+- apiGroups: ["networking.k8s.io"]
+  resources: ["ingresses"]
+  verbs: ["get", "list", "watch", "update", "patch"]
+- apiGroups: ["autoscaling"]
+  resources: ["horizontalpodautoscalers"]
+  verbs: ["get", "list", "watch", "update", "patch"]
+- apiGroups: ["metrics.k8s.io"]
+  resources: ["nodes", "pods"]
+  verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: backup-automation-binding
+  labels:
+    app: backup-automation-controller
+    component: disaster-recovery
+subjects:
+- kind: ServiceAccount
+  name: backup-automation-controller
+  namespace: nova-forge-disaster-recovery
+roleRef:
+  kind: ClusterRole
+  name: backup-automation-role
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: multi-region-failover-binding
+  labels:
+    app: multi-region-failover-controller
+    component: disaster-recovery
+subjects:
+- kind: ServiceAccount
+  name: multi-region-failover-controller
+  namespace: nova-forge-disaster-recovery
+roleRef:
+  kind: ClusterRole
+  name: multi-region-failover-role
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: database-backup-job-binding
+  labels:
+    app: database-backup-job
+    component: disaster-recovery
+subjects:
+- kind: ServiceAccount
+  name: database-backup-job
+  namespace: nova-forge-disaster-recovery
+roleRef:
+  kind: ClusterRole
+  name: view
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: application-backup-job-binding
+  labels:
+    app: application-backup-job
+    component: disaster-recovery
+subjects:
+- kind: ServiceAccount
+  name: application-backup-job
+  namespace: nova-forge-disaster-recovery
+roleRef:
+  kind: ClusterRole
+  name: backup-automation-role
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: backup-data-pvc
+  namespace: nova-forge-disaster-recovery
+  labels:
+    app: backup-automation-controller
+    component: disaster-recovery
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 500Gi
+  storageClassName: fast-ssd
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: backup-logs-pvc
+  namespace: nova-forge-disaster-recovery
+  labels:
+    app: backup-automation-controller
+    component: disaster-recovery
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 100Gi
+  storageClassName: fast-ssd
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: failover-data-pvc
+  namespace: nova-forge-disaster-recovery
+  labels:
+    app: multi-region-failover-controller
+    component: disaster-recovery
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 50Gi
+  storageClassName: fast-ssd
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: backup-storage-secrets
+  namespace: nova-forge-disaster-recovery
+  labels:
+    component: disaster-recovery
+type: Opaque
+data:
+  s3-bucket: bm92YS1mb3JnZS1iYWNrdXBz  # nova-forge-backups
+  aws-access-key-id: QUtJQUlPU0ZPRE5OMjNFWEFNUExF  # AKIAIOSFODNN23EXAMPLE
+  aws-secret-access-key: WW91clMzU2VjcmV0S2V5RXhhbXBsZQ==  # YourS3SecretKeyExample
+  aws-region: dXMtZWFzdC0x  # us-east-1
+  gcp-project-id: bm92YS1mb3JnZS1iYWNrdXA=  # nova-forge-backup
+  gcp-bucket: bm92YS1mb3JnZS1iYWNrdXAtZ2Nw  # nova-forge-backup-gcp
+  azure-storage-account: bm92YWZvcmdlYmFja3Vw  # novaforgebackup
+  azure-container: YmFja3Vwcw==  # backups
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: backup-encryption-secrets
+  namespace: nova-forge-disaster-recovery
+  labels:
+    component: disaster-recovery
+type: Opaque
+data:
+  encryption-key: Tm92YUZvcmdlQmFja3VwRW5jcnlwdGlvbktleTEyMw==  # NovaForgeBackupEncryptionKey123
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: backup-notification-secrets
+  namespace: nova-forge-disaster-recovery
+  labels:
+    component: disaster-recovery
+type: Opaque
+data:
+  slack-webhook-url: aHR0cHM6Ly9ob29rcy5zbGFjay5jb20vc2VydmljZXMvVC9CL1g=  # https://hooks.slack.com/services/T/B/X
+  smtp-server: c210cC5leGFtcGxlLmNvbTo1ODc=  # smtp.example.com:587
+  email-recipients: YWRtaW5Abm92YS1mb3JnZS5pbywgc3VwcG9ydEBub3ZhLWZvcmdlLmlv  # admin@nova-forge.io, support@nova-forge.io
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: backup-database-secrets
+  namespace: nova-forge-disaster-recovery
+  labels:
+    component: disaster-recovery
+type: Opaque
+data:
+  database-url: cG9zdGdyZXNxbDovL2JhY2t1cF91c2VyOnBhc3N3b3JkQHBvc3RncmVzOjU0MzIvYmFja3VwX2Ri  # postgresql://backup_user:password@postgres:5432/backup_db
+  redis-url: cmVkaXM6Ly9yZWRpcy1zZXJ2aWNlOjYzNzkvMA==  # redis://redis-service:6379/0
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: database-backup-secrets
+  namespace: nova-forge-disaster-recovery
+  labels:
+    component: disaster-recovery
+type: Opaque
+data:
+  postgres-host: cG9zdGdyZXNxbC1zZXJ2aWNl  # postgresql-service
+  postgres-port: NTQzMg==  # 5432
+  postgres-username: YmFja3VwX3VzZXI=  # backup_user
+  postgres-password: QmFja3VwUGFzc3dvcmQxMjM=  # BackupPassword123
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: failover-aws-secrets
+  namespace: nova-forge-disaster-recovery
+  labels:
+    component: disaster-recovery
+type: Opaque
+data:
+  access-key-id: QUtJQUlPU0ZPRE5OMjNFWEFNUExF  # AKIAIOSFODNN23EXAMPLE
+  secret-access-key: WW91clMzU2VjcmV0S2V5RXhhbXBsZQ==  # YourS3SecretKeyExample
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: failover-gcp-secrets
+  namespace: nova-forge-disaster-recovery
+  labels:
+    component: disaster-recovery
+type: Opaque
+data:
+  project-id: bm92YS1mb3JnZS1mYWlsb3Zlcg==  # nova-forge-failover
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: failover-azure-secrets
+  namespace: nova-forge-disaster-recovery
+  labels:
+    component: disaster-recovery
+type: Opaque
+data:
+  subscription-id: MTIzNDU2NzgtMTIzNC0xMjM0LTEyMzQtMTIzNDU2Nzg5YWJj  # 12345678-1234-1234-1234-123456789abc
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: failover-notification-secrets
+  namespace: nova-forge-disaster-recovery
+  labels:
+    component: disaster-recovery
+type: Opaque
+data:
+  slack-webhook-url: aHR0cHM6Ly9ob29rcy5zbGFjay5jb20vc2VydmljZXMvVC9CL1g=  # https://hooks.slack.com/services/T/B/X
+  pagerduty-api-key: UGFnZXJEdXR5QVBJa2V5MTIz  # PagerDutyAPIkey123
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: gcp-service-account-key
+  namespace: nova-forge-disaster-recovery
+  labels:
+    component: disaster-recovery
+type: Opaque
+data:
+  key.json: ewogICJ0eXBlIjogInNlcnZpY2VfYWNjb3VudCIsCiAgInByb2plY3RfaWQiOiAibm92YS1mb3JnZS1iYWNrdXAiLAogICJwcml2YXRlX2tleV9pZCI6ICJrZXlfaWQiLAogICJwcml2YXRlX2tleSI6ICItLS0tLUJFR0lOIFBSSVZBVEUgS0VZLS0tLS1cbmV4YW1wbGVfa2V5XG4tLS0tLUVORCBQUklWQVRFIEtFWS0tLS0tXG4iLAogICJjbGllbnRfZW1haWwiOiAiYmFja3VwQG5vdmEtZm9yZ2UtYmFja3VwLmlhbS5nc2VydmljZWFjY291bnQuY29tIiwKICAiY2xpZW50X2lkIjogImNsaWVudF9pZCIsCiAgImF1dGhfdXJpIjogImh0dHBzOi8vYWNjb3VudHMuZ29vZ2xlLmNvbS9vL29hdXRoMi9hdXRoIiwKICAidG9rZW5fdXJpIjogImh0dHBzOi8vb2F1dGgyLmdvb2dsZWFwaXMuY29tL3Rva2VuIgp9  # Base64 encoded GCP service account JSON
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: azure-storage-key
+  namespace: nova-forge-disaster-recovery
+  labels:
+    component: disaster-recovery
+type: Opaque
+data:
+  storage-key: QXp1cmVTdG9yYWdlS2V5RXhhbXBsZQ==  # AzureStorageKeyExample
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: backup-automation-config
+  namespace: nova-forge-disaster-recovery
+  labels:
+    app: backup-automation-controller
+    component: disaster-recovery
+data:
+  backup-config.yaml: |
+    backup:
+      strategy: multi-region
+      retention:
+        daily: 7
+        weekly: 4
+        monthly: 12
+        yearly: 5
+
+      schedules:
+        database:
+          full: "0 2 * * *"      # Daily full backup at 2 AM
+          incremental: "0 */6 * * *"  # Incremental every 6 hours
+        application:
+          full: "0 3 * * *"      # Daily application backup at 3 AM
+          config: "0 1 * * 0"    # Weekly config backup on Sunday at 1 AM
+        volumes:
+          snapshot: "0 4 * * *"  # Daily volume snapshots at 4 AM
+
+      storage:
+        primary:
+          provider: aws-s3
+          bucket: nova-forge-backups
+          region: us-east-1
+          encryption: true
+          compression: true
+        secondary:
+          provider: gcp-gcs
+          bucket: nova-forge-backup-gcp
+          region: us-central1
+          encryption: true
+        tertiary:
+          provider: azure-blob
+          container: backups
+          region: eastus
+          encryption: true
+
+      verification:
+        enabled: true
+        schedule: "0 5 * * *"    # Daily verification at 5 AM
+        restore_test: true
+        integrity_check: true
+        checksum_validation: true
+
+      monitoring:
+        metrics:
+          enabled: true
+          pushgateway: http://prometheus-pushgateway:9091
+        alerts:
+          slack:
+            enabled: true
+            webhook: "${SLACK_WEBHOOK_URL}"
+          email:
+            enabled: true
+            smtp: "${EMAIL_SMTP_SERVER}"
+            recipients: "${EMAIL_RECIPIENTS}"
+          pagerduty:
+            enabled: false
+
+      security:
+        encryption:
+          algorithm: AES-256-CBC
+          key_rotation: true
+          key_rotation_days: 90
+        access_control:
+          rbac_enabled: true
+          audit_logging: true
+        compliance:
+          gdpr: true
+          sox: true
+          hipaa: false
+
+  schedule.yaml: |
+    schedules:
+      - name: daily-database-backup
+        cron: "0 2 * * *"
+        timezone: UTC
+        job_type: database_backup
+        enabled: true
+        retry_policy:
+          max_retries: 3
+          backoff_multiplier: 2
+
+      - name: daily-application-backup
+        cron: "0 3 * * *"
+        timezone: UTC
+        job_type: application_backup
+        enabled: true
+        retry_policy:
+          max_retries: 3
+          backoff_multiplier: 2
+
+      - name: hourly-incremental-backup
+        cron: "0 */6 * * *"
+        timezone: UTC
+        job_type: incremental_backup
+        enabled: true
+        retry_policy:
+          max_retries: 2
+          backoff_multiplier: 1.5
+
+      - name: weekly-full-verification
+        cron: "0 5 * * 0"
+        timezone: UTC
+        job_type: backup_verification
+        enabled: true
+        retry_policy:
+          max_retries: 1
+          backoff_multiplier: 1
+
+      - name: monthly-cleanup
+        cron: "0 6 1 * *"
+        timezone: UTC
+        job_type: backup_cleanup
+        enabled: true
+        retry_policy:
+          max_retries: 1
+          backoff_multiplier: 1
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: multi-region-failover-config
+  namespace: nova-forge-disaster-recovery
+  labels:
+    app: multi-region-failover-controller
+    component: disaster-recovery
+data:
+  failover-config.yaml: |
+    failover:
+      strategy: active-passive
+      mode: automatic
+
+      regions:
+        primary:
+          name: us-east-1
+          weight: 100
+          health_check:
+            endpoint: https://api-us-east-1.nova-forge.io/health
+            interval: 30s
+            timeout: 10s
+            failure_threshold: 3
+        secondary:
+          - name: us-west-2
+            weight: 50
+            health_check:
+              endpoint: https://api-us-west-2.nova-forge.io/health
+              interval: 30s
+              timeout: 10s
+              failure_threshold: 3
+          - name: eu-west-1
+            weight: 30
+            health_check:
+              endpoint: https://api-eu-west-1.nova-forge.io/health
+              interval: 30s
+              timeout: 10s
+              failure_threshold: 3
+
+      triggers:
+        health_check_failure:
+          enabled: true
+          consecutive_failures: 3
+          recovery_checks: 2
+        response_time_degradation:
+          enabled: true
+          threshold_ms: 5000
+          duration: 5m
+        error_rate_increase:
+          enabled: true
+          threshold_percent: 10
+          duration: 2m
+
+      automation:
+        dns_failover:
+          enabled: true
+          provider: route53
+          ttl: 60
+        load_balancer:
+          enabled: true
+          provider: aws-alb
+          drain_timeout: 300s
+        database:
+          enabled: true
+          provider: rds
+          promote_read_replica: true
+        storage:
+          enabled: true
+          provider: s3
+          cross_region_replication: true
+
+      notifications:
+        slack:
+          enabled: true
+          webhook: "${SLACK_WEBHOOK_URL}"
+          channels:
+            - "#alerts"
+            - "#infrastructure"
+        pagerduty:
+          enabled: true
+          api_key: "${PAGERDUTY_API_KEY}"
+          escalation_policy: "P123ABC"
+        email:
+          enabled: true
+          recipients:
+            - "oncall@nova-forge.io"
+            - "infrastructure@nova-forge.io"
+
+      recovery:
+        automatic_failback:
+          enabled: true
+          stability_period: 10m
+          health_check_duration: 5m
+        manual_approval:
+          required: false
+          timeout: 30m
+        testing:
+          enabled: true
+          schedule: "0 2 * * 0"  # Weekly on Sunday at 2 AM
+          chaos_engineering: true
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: disaster-recovery-monitor
+  namespace: nova-forge-disaster-recovery
+  labels:
+    component: disaster-recovery
+    prometheus: kube-prometheus
+spec:
+  selector:
+    matchLabels:
+      component: disaster-recovery
+  endpoints:
+  - port: http
+    path: /metrics
+    interval: 30s
+    scrapeTimeout: 10s

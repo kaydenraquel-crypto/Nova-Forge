@@ -1,0 +1,104 @@
+{
+  "service_strategies": [
+    {
+      "service": "nova-forge-backend",
+      "type": "probabilistic",
+      "param": 0.1,
+      "operation_strategies": [
+        {
+          "operation": "GET /health",
+          "type": "probabilistic",
+          "param": 0.01
+        },
+        {
+          "operation": "POST /api/trades",
+          "type": "probabilistic",
+          "param": 1.0
+        },
+        {
+          "operation": "GET /api/portfolio",
+          "type": "probabilistic",
+          "param": 0.5
+        }
+      ]
+    },
+    {
+      "service": "nova-forge-frontend",
+      "type": "probabilistic",
+      "param": 0.05
+    },
+    {
+      "service": "nova-forge-trading-agents",
+      "type": "probabilistic",
+      "param": 1.0,
+      "operation_strategies": [
+        {
+          "operation": "execute_trade",
+          "type": "probabilistic",
+          "param": 1.0
+        },
+        {
+          "operation": "analyze_market",
+          "type": "probabilistic",
+          "param": 0.1
+        }
+      ]
+    },
+    {
+      "service": "nova-forge-market-data",
+      "type": "probabilistic",
+      "param": 0.1,
+      "operation_strategies": [
+        {
+          "operation": "fetch_market_data",
+          "type": "probabilistic",
+          "param": 0.05
+        },
+        {
+          "operation": "process_price_update",
+          "type": "probabilistic",
+          "param": 0.1
+        }
+      ]
+    },
+    {
+      "service": "nova-forge-risk-management",
+      "type": "probabilistic",
+      "param": 1.0
+    },
+    {
+      "service": "nova-forge-portfolio",
+      "type": "probabilistic",
+      "param": 0.5
+    },
+    {
+      "service": "nova-forge-ml-prediction",
+      "type": "probabilistic",
+      "param": 0.8
+    },
+    {
+      "service": "nova-forge-sentiment-analysis",
+      "type": "probabilistic",
+      "param": 0.3
+    }
+  ],
+  "default_strategy": {
+    "type": "probabilistic",
+    "param": 0.001,
+    "max_traces_per_second": 100
+  },
+  "per_operation_strategies": [
+    {
+      "service": ".*",
+      "operation": "health_check",
+      "type": "probabilistic",
+      "param": 0.001
+    },
+    {
+      "service": ".*",
+      "operation": "metrics",
+      "type": "probabilistic",
+      "param": 0.001
+    }
+  ]
+}

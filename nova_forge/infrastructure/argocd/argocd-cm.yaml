@@ -1,0 +1,194 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-cm
+  namespace: argocd
+  labels:
+    app.kubernetes.io/name: argocd-cm
+    app.kubernetes.io/part-of: argocd
+data:
+  # Application configuration
+  application.instanceLabelKey: argocd.argoproj.io/instance
+
+  # URL configuration
+  url: "https://argocd.nova-forge.io"
+
+  # OIDC Configuration
+  oidc.config: |
+    name: Nova Forge SSO
+    issuer: https://auth.nova-forge.io
+    clientId: argocd
+    clientSecret: $oidc.nova-forge.clientSecret
+    requestedScopes: ["openid", "profile", "email", "groups"]
+    requestedIDTokenClaims: {"groups": {"essential": true}}
+    scopes: ["openid", "profile", "email", "groups"]
+
+  # RBAC Configuration
+  policy.default: role:readonly
+  policy.csv: |
+    # Admin access for SRE team
+    p, role:admin, applications, *, */*, allow
+    p, role:admin, clusters, *, *, allow
+    p, role:admin, repositories, *, *, allow
+    p, role:admin, certificates, *, *, allow
+    p, role:admin, projects, *, *, allow
+    p, role:admin, accounts, *, *, allow
+    p, role:admin, gpgkeys, *, *, allow
+    p, role:admin, logs, *, *, allow
+    p, role:admin, exec, *, */*, allow
+    g, nova-forge:sre-team, role:admin
+
+    # Developer access
+    p, role:developer, applications, get, */*, allow
+    p, role:developer, applications, list, */*, allow
+    p, role:developer, applications, sync, nova-forge-dev/*, allow
+    p, role:developer, applications, action/*, nova-forge-dev/*, allow
+    p, role:developer, logs, get, nova-forge-dev/*, allow
+    p, role:developer, exec, create, nova-forge-dev/*, allow
+    g, nova-forge:developers, role:developer
+
+    # QA access
+    p, role:qa, applications, get, */*, allow
+    p, role:qa, applications, list, */*, allow
+    p, role:qa, applications, sync, nova-forge-staging/*, allow
+    p, role:qa, applications, action/*, nova-forge-staging/*, allow
+    p, role:qa, logs, get, nova-forge-staging/*, allow
+    g, nova-forge:qa-team, role:qa
+
+    # Release manager access
+    p, role:release-manager, applications, *, nova-forge-prod/*, allow
+    p, role:release-manager, applications, get, */*, allow
+    p, role:release-manager, applications, list, */*, allow
+    g, nova-forge:release-managers, role:release-manager
+
+    # Readonly access
+    p, role:readonly, applications, get, */*, allow
+    p, role:readonly, applications, list, */*, allow
+    p, role:readonly, projects, get, *, allow
+    p, role:readonly, projects, list, *, allow
+    p, role:readonly, clusters, get, *, allow
+    p, role:readonly, clusters, list, *, allow
+    p, role:readonly, repositories, get, *, allow
+    p, role:readonly, repositories, list, *, allow
+    g, nova-forge:viewers, role:readonly
+    g, nova-forge:auditors, role:readonly
+
+  # Repository credentials
+  repositories: |
+    - url: https://github.com/nova-forge
+      type: git
+      name: nova-forge-org
+      sshPrivateKeySecret:
+        name: github-ssh-key
+        key: sshPrivateKey
+    - url: https://charts.bitnami.com/bitnami
+      type: helm
+      name: bitnami
+
+  # Repository credential templates
+  repository.credentials: |
+    - url: https://github.com/nova-forge
+      githubAppID: 123456
+      githubAppInstallationID: 789012
+      githubAppPrivateKeySecret:
+        name: github-app-private-key
+        key: privateKey
+
+  # Resource customizations
+  resource.customizations: |
+    argoproj.io/Application:
+      health.lua: |
+        hs = {}
+        hs.status = "Progressing"
+        hs.message = ""
+        if obj.status ~= nil then
+          if obj.status.health ~= nil then
+            hs.status = obj.status.health.status
+            if obj.status.health.message ~= nil then
+              hs.message = obj.status.health.message
+            end
+          end
+        end
+        return hs
+    networking.k8s.io/Ingress:
+      health.lua: |
+        hs = {}
+        hs.status = "Healthy"
+        hs.message = ""
+        if obj.status ~= nil then
+          if obj.status.loadBalancer ~= nil then
+            if obj.status.loadBalancer.ingress ~= nil then
+              hs.status = "Healthy"
+              hs.message = "Ingress is healthy"
+            else
+              hs.status = "Progressing"
+              hs.message = "Waiting for load balancer"
+            end
+          end
+        end
+        return hs
+
+  # Resource exclusions
+  resource.exclusions: |
+    - apiGroups:
+      - cilium.io
+      kinds:
+      - CiliumIdentity
+      clusters:
+      - "*"
+    - apiGroups:
+      - ""
+      kinds:
+      - Event
+      clusters:
+      - "*"
+
+  # Resource inclusions
+  resource.inclusions: |
+    - apiGroups:
+      - "*"
+      kinds:
+      - "*"
+      clusters:
+      - "*"
+
+  # Application timeout
+  timeout.reconciliation: 180s
+  timeout.hard.reconciliation: 0s
+
+  # Dex configuration for SSO
+  dex.config: |
+    connectors:
+    - type: github
+      id: github
+      name: GitHub
+      config:
+        clientID: $dex.github.clientID
+        clientSecret: $dex.github.clientSecret
+        redirectURI: https://argocd.nova-forge.io/api/dex/callback
+        orgs:
+        - name: nova-forge
+          teams:
+          - sre-team
+          - developers
+          - qa-team
+          - release-managers
+
+  # Kustomize build options
+  kustomize.buildOptions: --load-restrictor LoadRestrictionsNone --enable-helm
+
+  # Helm configuration
+  helm.valuesFileSchemes: >-
+    secrets+gpg-import, secrets+gpg-import-kubernetes,
+    secrets+age-import, secrets+age-import-kubernetes,
+    secrets,secrets+literal,
+    https, http
+
+  # Status badge
+  statusbadge.enabled: "true"
+
+  # Anonymous access
+  users.anonymous.enabled: "false"
+
+  # Admin settings
+  admin.enabled: "true"

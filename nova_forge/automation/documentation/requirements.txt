@@ -1,0 +1,39 @@
+# Nova Forge Documentation Generator Requirements
+
+# Core documentation libraries
+pydantic>=2.0.0
+jinja2>=3.1.0
+pyyaml>=6.0
+
+# OpenAPI/Swagger analysis
+openapi-spec-validator>=0.5.0
+openapi-core>=0.17.0
+jsonschema>=4.0.0
+
+# HTTP client for API testing
+aiohttp>=3.9.0
+requests>=2.31.0
+
+# Code analysis and parsing
+ast>=2.0.0
+inspect
+importlib-metadata>=6.0.0
+
+# Documentation formats
+markdown>=3.5.0
+weasyprint>=60.0
+reportlab>=4.0.0
+
+# Template engine and static site generation
+jinja2>=3.1.0
+mkdocs>=1.5.0
+mkdocs-material>=9.0.0
+
+# Testing and validation
+pytest>=7.0.0
+pytest-asyncio>=0.21.0
+
+# Utilities
+click>=8.1.0
+python-dateutil>=2.8.0
+pathlib

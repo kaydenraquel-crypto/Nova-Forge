@@ -1,0 +1,303 @@
+name: Deploy to Development
+
+on:
+  push:
+    branches: [ develop ]
+  workflow_dispatch:
+    inputs:
+      force_deploy:
+        description: 'Force deployment even if tests fail'
+        required: false
+        default: false
+        type: boolean
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: nova-forge/api
+  ENVIRONMENT: dev
+  PYTHON_VERSION: '3.11'
+
+jobs:
+  # Job 1: Run CI pipeline first
+  ci-gate:
+    name: CI Gate
+    uses: ./.github/workflows/ci.yml
+    secrets: inherit
+
+  # Job 2: Build and Push Docker Image
+  build-and-push:
+    name: Build & Push Docker Image
+    runs-on: ubuntu-latest
+    needs: [ci-gate]
+    if: ${{ success() || inputs.force_deploy }}
+    outputs:
+      image-tag: ${{ steps.meta.outputs.tags }}
+      image-digest: ${{ steps.build.outputs.digest }}
+    
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Log in to Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=ref,event=branch
+            type=ref,event=pr
+            type=sha,prefix=dev-
+            type=raw,value=dev-latest
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push Docker image
+        id: build
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend/forge_orchestrator
+          file: ./backend/forge_orchestrator/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          build-args: |
+            ENVIRONMENT=development
+            PYTHON_VERSION=${{ env.PYTHON_VERSION }}
+
+  # Job 3: Deploy to Development Environment
+  deploy-dev:
+    name: Deploy to Development
+    runs-on: ubuntu-latest
+    needs: [build-and-push]
+    environment:
+      name: development
+      url: https://dev.nova-forge.example.com
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup kubectl
+        uses: azure/setup-kubectl@v3
+        with:
+          version: 'v1.28.0'
+
+      - name: Configure kubectl for dev cluster
+        run: |
+          echo "${{ secrets.DEV_KUBECONFIG }}" | base64 -d > kubeconfig
+          export KUBECONFIG=kubeconfig
+          kubectl config current-context
+
+      - name: Update Kustomize image
+        working-directory: ./infrastructure/k8s/overlays/dev
+        run: |
+          # Create dev overlay if it doesn't exist
+          mkdir -p overlays/dev
+          
+          # Create dev kustomization.yaml
+          cat > kustomization.yaml << EOF
+          apiVersion: kustomize.config.k8s.io/v1beta1
+          kind: Kustomization
+          
+          resources:
+          - ../../base
+          
+          namespace: nova-forge-dev
+          
+          namePrefix: dev-
+          
+          commonLabels:
+            environment: development
+            version: dev-${{ github.sha }}
+          
+          images:
+          - name: nova-forge/api
+            newName: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+            newTag: dev-${{ github.sha }}
+          
+          patches:
+          - target:
+              kind: Deployment
+              name: nova-forge-api
+            patch: |-
+              - op: replace
+                path: /spec/replicas
+                value: 2
+              - op: replace
+                path: /spec/template/spec/containers/0/env/0/value
+                value: "postgresql://\${{ secrets.DEV_DB_URL }}"
+              - op: replace
+                path: /spec/template/spec/containers/0/env/1/value  
+                value: "redis://\${{ secrets.DEV_REDIS_URL }}"
+          EOF
+
+      - name: Deploy to Kubernetes
+        working-directory: ./infrastructure/k8s/overlays/dev
+        env:
+          KUBECONFIG: ../../../kubeconfig
+        run: |
+          # Apply the deployment
+          kubectl apply -k .
+          
+          # Wait for rollout to complete
+          kubectl rollout status deployment/dev-nova-forge-api -n nova-forge-dev --timeout=600s
+          
+          # Verify deployment
+          kubectl get pods -n nova-forge-dev -l app.kubernetes.io/name=nova-forge-api
+
+      - name: Run smoke tests
+        env:
+          DEV_API_URL: https://dev-api.nova-forge.example.com
+        run: |
+          # Wait for service to be ready
+          sleep 30
+          
+          # Basic health check
+          curl -f "$DEV_API_URL/health" || exit 1
+          
+          # API endpoints smoke test
+          curl -f "$DEV_API_URL/tasks" || exit 1
+          
+          echo "✅ Smoke tests passed!"
+
+      - name: Update deployment status
+        uses: actions/github-script@v7
+        if: always()
+        with:
+          script: |
+            const { data: deployment } = await github.rest.repos.createDeployment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              ref: context.sha,
+              environment: 'development',
+              auto_merge: false,
+              required_contexts: [],
+              description: 'Deploy to dev environment'
+            });
+            
+            await github.rest.repos.createDeploymentStatus({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              deployment_id: deployment.id,
+              state: '${{ job.status }}' === 'success' ? 'success' : 'failure',
+              target_url: 'https://dev.nova-forge.example.com',
+              description: '${{ job.status }}' === 'success' ? 'Deployment successful' : 'Deployment failed'
+            });
+
+  # Job 4: Run Post-Deployment Tests
+  post-deploy-tests:
+    name: Post-Deployment Tests
+    runs-on: ubuntu-latest
+    needs: [deploy-dev]
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install test dependencies
+        run: |
+          pip install requests pytest python-dotenv
+
+      - name: Run API integration tests
+        env:
+          API_BASE_URL: https://dev-api.nova-forge.example.com
+          API_KEY: ${{ secrets.DEV_API_KEY }}
+        run: |
+          python -m pytest tests/e2e/ -v \
+            --api-url="$API_BASE_URL" \
+            --api-key="$API_KEY"
+
+      - name: Run load tests
+        env:
+          API_BASE_URL: https://dev-api.nova-forge.example.com
+        run: |
+          # Light load test for dev environment
+          curl -X POST "$API_BASE_URL/tasks" \
+            -H "Content-Type: application/json" \
+            -d '{"task_id": "dev-test", "description": "Development deployment test"}'
+
+      - name: Notify deployment success
+        if: success()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: `🚀 **Development Deployment Successful**
+              
+              - **Environment**: Development
+              - **Commit**: ${context.sha.substring(0, 7)}
+              - **URL**: https://dev.nova-forge.example.com
+              - **Image**: ${{ needs.build-and-push.outputs.image-tag }}
+              
+              All smoke tests and post-deployment checks passed! ✅`
+            })
+
+      - name: Notify deployment failure
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: `❌ **Development Deployment Failed**
+              
+              - **Environment**: Development
+              - **Commit**: ${context.sha.substring(0, 7)}
+              - **Failure Stage**: Post-deployment tests
+              
+              Please check the logs for details.`
+            })
+
+  # Job 5: Cleanup on Failure
+  cleanup-on-failure:
+    name: Cleanup on Failure
+    runs-on: ubuntu-latest
+    needs: [deploy-dev, post-deploy-tests]
+    if: failure()
+    
+    steps:
+      - name: Setup kubectl
+        uses: azure/setup-kubectl@v3
+        with:
+          version: 'v1.28.0'
+
+      - name: Configure kubectl
+        run: |
+          echo "${{ secrets.DEV_KUBECONFIG }}" | base64 -d > kubeconfig
+          export KUBECONFIG=kubeconfig
+
+      - name: Rollback deployment
+        env:
+          KUBECONFIG: kubeconfig
+        run: |
+          # Rollback to previous version
+          kubectl rollout undo deployment/dev-nova-forge-api -n nova-forge-dev
+          
+          # Wait for rollback to complete
+          kubectl rollout status deployment/dev-nova-forge-api -n nova-forge-dev --timeout=300s
+          
+          echo "⏪ Rollback completed successfully"

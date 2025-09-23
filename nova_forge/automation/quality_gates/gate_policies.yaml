@@ -1,0 +1,338 @@
+# Nova Forge Quality Gates Configuration
+# This file defines the quality gates and policies for automated code review
+
+# Global settings
+settings:
+  # Default behavior when a gate evaluation fails
+  default_on_failure: "block"  # "block", "warn", "ignore"
+
+  # Whether to use adaptive thresholds based on project history
+  adaptive_thresholds: true
+
+  # Target pass rate for adaptive threshold adjustments
+  target_pass_rate: 0.80
+
+  # Minimum number of reviews before applying adaptive adjustments
+  min_reviews_for_adaptation: 20
+
+# Quality gate definitions
+quality_gates:
+  # Security gates - highest priority
+  - id: "critical_findings"
+    name: "No Critical Findings"
+    description: "No critical severity findings allowed in any code change"
+    enabled: true
+    threshold_type: "max"
+    threshold_value: 0
+    metric_path: "metrics.findings_by_severity.critical"
+    severity: "error"
+    category: "security"
+    on_failure: "block"
+    exemptions: []
+
+  - id: "security_findings"
+    name: "Limited Security Findings"
+    description: "Maximum number of security-related findings allowed"
+    enabled: true
+    threshold_type: "max"
+    threshold_value: 3
+    metric_path: "metrics.findings_by_category.security"
+    severity: "error"
+    category: "security"
+    on_failure: "block"
+    exemptions:
+      - "test_files"  # Allow more security findings in test files
+      - "documentation"
+
+  # Reliability gates
+  - id: "high_findings"
+    name: "Limited High Severity Findings"
+    description: "Maximum number of high severity findings allowed"
+    enabled: true
+    threshold_type: "max"
+    threshold_value: 5
+    metric_path: "metrics.findings_by_severity.high"
+    severity: "error"
+    category: "reliability"
+    on_failure: "block"
+    adaptive: true  # Allow adaptive threshold adjustment
+
+  - id: "quality_score"
+    name: "Minimum Quality Score"
+    description: "Overall code quality score must meet minimum threshold"
+    enabled: true
+    threshold_type: "min"
+    threshold_value: 0.8
+    metric_path: "quality_score"
+    severity: "error"
+    category: "quality"
+    on_failure: "block"
+    adaptive: true
+
+  # Performance and maintainability gates (warnings)
+  - id: "total_findings"
+    name: "Total Findings Limit"
+    description: "Total number of findings should be kept reasonable"
+    enabled: true
+    threshold_type: "max"
+    threshold_value: 50
+    metric_path: "metrics.total_findings"
+    severity: "warning"
+    category: "maintainability"
+    on_failure: "warn"
+    adaptive: true
+
+  - id: "medium_findings"
+    name: "Medium Severity Findings Limit"
+    description: "Keep medium severity findings under control"
+    enabled: true
+    threshold_type: "max"
+    threshold_value: 15
+    metric_path: "metrics.findings_by_severity.medium"
+    severity: "warning"
+    category: "maintainability"
+    on_failure: "warn"
+    adaptive: true
+
+  - id: "files_with_issues_ratio"
+    name: "Files with Issues Ratio"
+    description: "Percentage of files with issues should be minimized"
+    enabled: true
+    threshold_type: "max"
+    threshold_value: 0.5  # 50% of files can have issues
+    metric_path: "metrics.files_with_issues_ratio"
+    severity: "warning"
+    category: "maintainability"
+    on_failure: "warn"
+    adaptive: true
+
+  # Code coverage gates (optional, requires coverage data)
+  - id: "test_coverage"
+    name: "Minimum Test Coverage"
+    description: "Code coverage should meet minimum threshold"
+    enabled: false  # Disabled by default - enable when coverage data available
+    threshold_type: "min"
+    threshold_value: 0.8  # 80% coverage
+    metric_path: "metrics.test_coverage"
+    severity: "warning"
+    category: "testing"
+    on_failure: "warn"
+    adaptive: true
+
+  - id: "coverage_delta"
+    name: "Coverage Delta"
+    description: "Coverage should not decrease significantly"
+    enabled: false
+    threshold_type: "min"
+    threshold_value: -0.05  # Allow 5% decrease
+    metric_path: "metrics.coverage_delta"
+    severity: "warning"
+    category: "testing"
+    on_failure: "warn"
+
+  # Documentation gates
+  - id: "documentation_findings"
+    name: "Documentation Issues"
+    description: "Documentation-related findings should be minimized"
+    enabled: true
+    threshold_type: "max"
+    threshold_value: 10
+    metric_path: "metrics.findings_by_category.documentation"
+    severity: "info"
+    category: "documentation"
+    on_failure: "warn"
+    adaptive: true
+
+  # Performance gates (when performance metrics are available)
+  - id: "performance_findings"
+    name: "Performance Issues"
+    description: "Performance-related findings should be addressed"
+    enabled: true
+    threshold_type: "max"
+    threshold_value: 5
+    metric_path: "metrics.findings_by_category.performance"
+    severity: "warning"
+    category: "performance"
+    on_failure: "warn"
+    adaptive: true
+
+# Context-specific gate configurations
+contexts:
+  # Different rules for different file types or directories
+
+  production_code:
+    applies_to:
+      - "backend/**/*.py"
+      - "frontend/src/**/*.{js,ts,jsx,tsx}"
+      - "!**/*test*"
+      - "!**/*spec*"
+    gate_overrides:
+      critical_findings:
+        threshold_value: 0  # Even stricter for production
+      quality_score:
+        threshold_value: 0.85  # Higher quality bar for production
+
+  test_code:
+    applies_to:
+      - "**/*test*.py"
+      - "**/*spec*.{js,ts}"
+      - "tests/**/*"
+    gate_overrides:
+      security_findings:
+        threshold_value: 10  # More lenient for test code
+      documentation_findings:
+        enabled: false  # Don't enforce documentation in tests
+
+  configuration_files:
+    applies_to:
+      - "**/*.yaml"
+      - "**/*.yml"
+      - "**/*.json"
+      - "**/*.toml"
+    gate_overrides:
+      quality_score:
+        threshold_value: 0.7  # Lower quality bar for config files
+      documentation_findings:
+        enabled: false
+
+  legacy_code:
+    applies_to:
+      - "legacy/**/*"
+      - "deprecated/**/*"
+    gate_overrides:
+      quality_score:
+        threshold_value: 0.6  # More lenient for legacy code
+      high_findings:
+        threshold_value: 10
+      total_findings:
+        threshold_value: 100
+
+# Exemption policies
+exemptions:
+  test_files:
+    description: "Test files have relaxed security and documentation requirements"
+    patterns:
+      - "**/*test*"
+      - "**/*spec*"
+      - "tests/**/*"
+    exempt_gates:
+      - "security_findings"
+      - "documentation_findings"
+
+  documentation:
+    description: "Documentation files have different quality requirements"
+    patterns:
+      - "**/*.md"
+      - "docs/**/*"
+      - "**/*.rst"
+    exempt_gates:
+      - "security_findings"
+      - "performance_findings"
+
+  configuration:
+    description: "Configuration files have minimal quality requirements"
+    patterns:
+      - "**/*.yaml"
+      - "**/*.yml"
+      - "**/*.json"
+      - "**/*.toml"
+      - "**/*.ini"
+    exempt_gates:
+      - "documentation_findings"
+      - "quality_score"
+
+  generated_code:
+    description: "Generated code files are exempt from most quality gates"
+    patterns:
+      - "**/generated/**/*"
+      - "**/*_pb2.py"  # Protocol buffer generated files
+      - "**/*.g.dart"  # Generated Dart files
+    exempt_gates:
+      - "quality_score"
+      - "documentation_findings"
+      - "high_findings"
+      - "medium_findings"
+
+# Notification settings
+notifications:
+  # When to send notifications about gate failures
+  on_failure:
+    - "slack"
+    - "email"
+
+  # Escalation policy for repeated failures
+  escalation:
+    enabled: true
+    threshold: 3  # Number of consecutive failures before escalation
+    recipients:
+      - "tech-lead@company.com"
+      - "quality-team@company.com"
+
+# Integration settings
+integrations:
+  # Git integration
+  git:
+    # Block commits if critical gates fail
+    pre_commit_gates:
+      - "critical_findings"
+      - "security_findings"
+
+    # Block pushes if gates fail
+    pre_push_gates:
+      - "critical_findings"
+      - "security_findings"
+      - "high_findings"
+      - "quality_score"
+
+  # CI/CD integration
+  ci_cd:
+    # Fail build if these gates fail
+    build_blocking_gates:
+      - "critical_findings"
+      - "security_findings"
+      - "high_findings"
+      - "quality_score"
+
+    # Create warnings but don't fail build
+    warning_gates:
+      - "total_findings"
+      - "medium_findings"
+      - "documentation_findings"
+
+  # Pull request integration
+  pull_request:
+    # Require approval if these gates fail
+    approval_required_gates:
+      - "critical_findings"
+      - "security_findings"
+      - "high_findings"
+
+    # Add comments for these gate failures
+    comment_gates:
+      - "total_findings"
+      - "medium_findings"
+      - "quality_score"
+
+# Reporting configuration
+reporting:
+  # Generate summary reports
+  summary_reports:
+    enabled: true
+    frequency: "daily"  # daily, weekly, monthly
+    recipients:
+      - "dev-team@company.com"
+
+  # Trend analysis
+  trend_analysis:
+    enabled: true
+    lookback_days: 30
+    include_metrics:
+      - "quality_score"
+      - "total_findings"
+      - "gate_pass_rates"
+
+  # Threshold adjustment recommendations
+  threshold_recommendations:
+    enabled: true
+    frequency: "weekly"
+    minimum_data_points: 20

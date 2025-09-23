@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Nova Forge Performance Report</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        .header { background-color: #f0f0f0; padding: 20px; border-radius: 5px; }
+        .workload { border: 1px solid #ddd; margin: 10px 0; padding: 15px; border-radius: 5px; }
+        .score-A { background-color: #d4edda; }
+        .score-B { background-color: #d1ecf1; }
+        .score-C { background-color: #fff3cd; }
+        .score-D { background-color: #f8d7da; }
+        .score-F { background-color: #f5c6cb; }
+        .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+        .metric { background-color: #f8f9fa; padding: 10px; border-radius: 3px; }
+        .bottleneck-critical { color: #dc3545; font-weight: bold; }
+        .bottleneck-warning { color: #ffc107; font-weight: bold; }
+        .trend-improving { color: #28a745; }
+        .trend-degrading { color: #dc3545; }
+        .trend-stable { color: #6c757d; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+        th { background-color: #f2f2f2; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Nova Forge Performance Report</h1>
+        <p>Generated: 2025-09-22 12:23:08 UTC</p>
+        <p>Total Workloads: 3</p>
+        <p>Average Score: 80.0 (B)</p>
+    </div>
+
+    
+    <div class="workload score-A">
+        <h2>cpu_intensive</h2>
+        <div class="metrics">
+            <div class="metric">
+                <strong>Performance Score:</strong> 100.0 (A)
+            </div>
+            <div class="metric">
+                <strong>Duration:</strong> 0.73ms
+            </div>
+            <div class="metric">
+                <strong>Memory:</strong> 52.86MB
+            </div>
+            <div class="metric">
+                <strong>CPU:</strong> 0.0%
+            </div>
+        </div>
+
+        <p><strong>Bottlenecks:</strong> None detected</p>
+        
+        <table>
+            <tr><th>Function</th><th>Calls</th><th>Total Time (ms)</th><th>Time/Call (ms)</th></tr>
+        
+            <tr>
+                <td>comprehensive_reporter.py:394:cpu_workload</td>
+                <td>1</td>
+                <td>0.652</td>
+                <td>0.652</td>
+            </tr>
+            
+            <tr>
+                <td>~:0:<method 'disable' of '_lsprof.Profiler' objects></td>
+                <td>1</td>
+                <td>0.012</td>
+                <td>0.012</td>
+            </tr>
+            </table>
+    </div>
+            
+    <div class="workload score-F">
+        <h2>memory_intensive</h2>
+        <div class="metrics">
+            <div class="metric">
+                <strong>Performance Score:</strong> 40.0 (F)
+            </div>
+            <div class="metric">
+                <strong>Duration:</strong> 4.19ms
+            </div>
+            <div class="metric">
+                <strong>Memory:</strong> 54.05MB
+            </div>
+            <div class="metric">
+                <strong>CPU:</strong> 371.6%
+            </div>
+        </div>
+
+        <div><strong>Bottlenecks:</strong><ul><li class="bottleneck-critical">[CRITICAL] cpu: CPU usage at 371.6% during memory_intensive</li></ul></div>
+        
+        <table>
+            <tr><th>Function</th><th>Calls</th><th>Total Time (ms)</th><th>Time/Call (ms)</th></tr>
+        
+            <tr>
+                <td>comprehensive_reporter.py:400:memory_workload</td>
+                <td>1</td>
+                <td>4.100</td>
+                <td>4.100</td>
+            </tr>
+            
+            <tr>
+                <td>~:0:<method 'disable' of '_lsprof.Profiler' objects></td>
+                <td>1</td>
+                <td>0.019</td>
+                <td>0.019</td>
+            </tr>
+            </table>
+    </div>
+            
+    <div class="workload score-A">
+        <h2>mixed_workload</h2>
+        <div class="metrics">
+            <div class="metric">
+                <strong>Performance Score:</strong> 100.0 (A)
+            </div>
+            <div class="metric">
+                <strong>Duration:</strong> 2.46ms
+            </div>
+            <div class="metric">
+                <strong>Memory:</strong> 53.34MB
+            </div>
+            <div class="metric">
+                <strong>CPU:</strong> 0.0%
+            </div>
+        </div>
+
+        <p><strong>Bottlenecks:</strong> None detected</p>
+        
+        <table>
+            <tr><th>Function</th><th>Calls</th><th>Total Time (ms)</th><th>Time/Call (ms)</th></tr>
+        
+            <tr>
+                <td>comprehensive_reporter.py:403:mixed_workload</td>
+                <td>1</td>
+                <td>2.126</td>
+                <td>2.098</td>
+            </tr>
+            
+            <tr>
+                <td>~:0:<built-in method builtins.sum></td>
+                <td>1</td>
+                <td>0.027</td>
+                <td>0.027</td>
+            </tr>
+            
+            <tr>
+                <td>~:0:<method 'disable' of '_lsprof.Profiler' objects></td>
+                <td>1</td>
+                <td>0.020</td>
+                <td>0.020</td>
+            </tr>
+            
+            <tr>
+                <td>~:0:<built-in method builtins.len></td>
+                <td>1</td>
+                <td>0.001</td>
+                <td>0.001</td>
+            </tr>
+            </table>
+    </div>
+            
+
+    
+    <div class="header">
+        <h2>Trend Analysis</h2>
+        <p>Duration increasing by 237.5%; Memory usage increasing by 0.9%</p>
+        <p>Samples: 3</p>
+    </div>
+                
+</body>
+</html>

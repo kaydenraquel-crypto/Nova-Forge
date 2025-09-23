@@ -1,0 +1,478 @@
+# Falco Runtime Security Monitoring for Nova Forge
+# Part of DEVOPS-001: Security Infrastructure Enhancement
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: falco-system
+  labels:
+    app.kubernetes.io/name: falco
+    app.kubernetes.io/component: security
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: falco
+  namespace: falco-system
+  labels:
+    app.kubernetes.io/name: falco
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: falco
+  labels:
+    app.kubernetes.io/name: falco
+rules:
+- apiGroups: [""]
+  resources: ["nodes", "namespaces", "pods", "replicationcontrollers", "replicasets", "services", "daemonsets", "deployments", "events", "configmaps"]
+  verbs: ["get", "list", "watch"]
+- apiGroups: ["apps"]
+  resources: ["daemonsets", "deployments", "replicasets", "statefulsets"]
+  verbs: ["get", "list", "watch"]
+- apiGroups: ["extensions"]
+  resources: ["daemonsets", "deployments", "replicasets"]
+  verbs: ["get", "list", "watch"]
+- nonResourceURLs: ["/healthz", "/healthz/*"]
+  verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: falco
+  labels:
+    app.kubernetes.io/name: falco
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: falco
+subjects:
+- kind: ServiceAccount
+  name: falco
+  namespace: falco-system
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: falco-config
+  namespace: falco-system
+  labels:
+    app.kubernetes.io/name: falco
+data:
+  falco.yaml: |
+    rules_file:
+      - /etc/falco/falco_rules.yaml
+      - /etc/falco/falco_rules.local.yaml
+      - /etc/falco/k8s_audit_rules.yaml
+      - /etc/falco/rules.d
+
+    time_format_iso_8601: true
+    json_output: true
+    json_include_output_property: true
+    json_include_tags_property: true
+
+    log_stderr: true
+    log_syslog: true
+    log_level: info
+
+    priority: debug
+
+    buffered_outputs: false
+
+    syscall_event_drops:
+      actions:
+        - log
+        - alert
+      rate: 0.03333
+      max_burst: 1000
+
+    outputs:
+      rate: 1
+      max_burst: 1000
+
+    syslog_output:
+      enabled: true
+
+    program_output:
+      enabled: false
+      keep_alive: false
+      program: "jq '{text: .output}' | curl -d @- -X POST https://hooks.slack.com/services/XXX"
+
+    http_output:
+      enabled: true
+      url: "http://falco-exporter.falco-system.svc.cluster.local:9376/events"
+      user_agent: "falcosecurity/falco"
+
+    grpc_output:
+      enabled: false
+
+    grpc_async_output:
+      enabled: false
+
+    webserver:
+      enabled: true
+      listen_port: 8765
+      k8s_healthz_endpoint: /healthz
+      ssl_enabled: false
+      ssl_certificate: /etc/ssl/falco/falco.pem
+
+    metadata_download:
+      max_mb: 100
+      chunk_wait_us: 1000
+      watch_freq_sec: 1
+
+  falco_rules.local.yaml: |
+    # Nova Forge Specific Security Rules
+    - rule: Nova Forge Suspicious Network Activity
+      desc: Detect suspicious network connections from Nova Forge containers
+      condition: >
+        spawned_process and container and
+        (container.image.repository contains "nova-forge" or
+         k8s.ns.name contains "nova-forge") and
+        (proc.name in (nc, ncat, nmap, telnet, wireshark, tcpdump))
+      output: >
+        Suspicious network tool launched in Nova Forge container
+        (user=%user.name command=%proc.cmdline container=%container.id image=%container.image.repository)
+      priority: WARNING
+
+    - rule: Nova Forge Privilege Escalation Attempt
+      desc: Detect privilege escalation attempts in Nova Forge containers
+      condition: >
+        spawned_process and container and
+        (container.image.repository contains "nova-forge" or
+         k8s.ns.name contains "nova-forge") and
+        (proc.name in (sudo, su, doas) or
+         proc.args contains "--privileged" or
+         proc.args contains "setuid" or
+         proc.args contains "setgid")
+      output: >
+        Privilege escalation attempt in Nova Forge container
+        (user=%user.name command=%proc.cmdline container=%container.id image=%container.image.repository)
+      priority: ERROR
+
+    - rule: Nova Forge Secret Access
+      desc: Detect unauthorized access to secret files in Nova Forge
+      condition: >
+        open_read and container and
+        (container.image.repository contains "nova-forge" or
+         k8s.ns.name contains "nova-forge") and
+        (fd.filename contains "/etc/ssl" or
+         fd.filename contains "/etc/passwd" or
+         fd.filename contains "/etc/shadow" or
+         fd.filename contains ".env" or
+         fd.filename contains "secret" or
+         fd.filename contains "key" or
+         fd.filename contains "token")
+      output: >
+        Unauthorized secret file access in Nova Forge
+        (user=%user.name file=%fd.name container=%container.id image=%container.image.repository)
+      priority: WARNING
+
+    - rule: Nova Forge Container Shell Access
+      desc: Detect shell access to Nova Forge containers
+      condition: >
+        spawned_process and container and
+        (container.image.repository contains "nova-forge" or
+         k8s.ns.name contains "nova-forge") and
+        proc.name in (bash, sh, zsh, csh, ksh, fish)
+      output: >
+        Shell spawned in Nova Forge container
+        (user=%user.name shell=%proc.name container=%container.id image=%container.image.repository)
+      priority: NOTICE
+
+    - rule: Nova Forge Database Connection Anomaly
+      desc: Detect unusual database connection patterns
+      condition: >
+        spawned_process and container and
+        (container.image.repository contains "nova-forge" or
+         k8s.ns.name contains "nova-forge") and
+        (proc.name in (psql, mysql, mongo, redis-cli) or
+         proc.args contains "postgresql://" or
+         proc.args contains "mysql://" or
+         proc.args contains "mongodb://")
+      output: >
+        Database connection from Nova Forge container
+        (user=%user.name command=%proc.cmdline container=%container.id image=%container.image.repository)
+      priority: INFO
+
+    - rule: Nova Forge File System Modification
+      desc: Detect unauthorized file system modifications
+      condition: >
+        (open_write or rename or unlink) and container and
+        (container.image.repository contains "nova-forge" or
+         k8s.ns.name contains "nova-forge") and
+        not fd.name startswith "/tmp" and
+        not fd.name startswith "/var/log" and
+        not fd.name startswith "/proc" and
+        not fd.name startswith "/sys"
+      output: >
+        Unauthorized file modification in Nova Forge container
+        (user=%user.name file=%fd.name container=%container.id image=%container.image.repository)
+      priority: WARNING
+
+  k8s_audit_rules.yaml: |
+    # Kubernetes Audit Rules for Nova Forge
+    - rule: K8s Nova Forge Secret Access
+      desc: Detect access to Nova Forge secrets
+      condition: >
+        ka and
+        ka.verb in (get, list, watch, create, update, patch, delete) and
+        ka.target.resource=secrets and
+        ka.target.namespace contains "nova-forge"
+      output: >
+        Nova Forge secret accessed
+        (user=%ka.user.name verb=%ka.verb secret=%ka.target.name namespace=%ka.target.namespace)
+      priority: INFO
+
+    - rule: K8s Nova Forge ConfigMap Changes
+      desc: Detect changes to Nova Forge ConfigMaps
+      condition: >
+        ka and
+        ka.verb in (create, update, patch, delete) and
+        ka.target.resource=configmaps and
+        ka.target.namespace contains "nova-forge"
+      output: >
+        Nova Forge ConfigMap modified
+        (user=%ka.user.name verb=%ka.verb configmap=%ka.target.name namespace=%ka.target.namespace)
+      priority: WARNING
+
+    - rule: K8s Nova Forge Pod Exec
+      desc: Detect exec into Nova Forge pods
+      condition: >
+        ka and
+        ka.verb=create and
+        ka.target.resource=pods and
+        ka.target.subresource=exec and
+        ka.target.namespace contains "nova-forge"
+      output: >
+        Exec into Nova Forge pod
+        (user=%ka.user.name pod=%ka.target.name namespace=%ka.target.namespace)
+      priority: WARNING
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: falco
+  namespace: falco-system
+  labels:
+    app.kubernetes.io/name: falco
+    app.kubernetes.io/component: security-monitor
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: falco
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: falco
+        app.kubernetes.io/component: security-monitor
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8765"
+    spec:
+      serviceAccountName: falco
+      hostNetwork: true
+      hostPID: true
+      privileged: true
+      tolerations:
+      - key: node-role.kubernetes.io/master
+        effect: NoSchedule
+      - key: node-role.kubernetes.io/control-plane
+        effect: NoSchedule
+      containers:
+      - name: falco
+        image: falcosecurity/falco-no-driver:0.36.0
+        args:
+        - /usr/bin/falco
+        - --cri=/run/containerd/containerd.sock
+        - --cri=/run/crio/crio.sock
+        - -K=/var/run/secrets/kubernetes.io/serviceaccount/token
+        - -k=https://kubernetes.default
+        - --k8s-node="$(FALCO_K8S_NODE_NAME)"
+        - -pk
+        securityContext:
+          privileged: true
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "100m"
+          limits:
+            memory: "1Gi"
+            cpu: "1000m"
+        env:
+        - name: FALCO_K8S_NODE_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: spec.nodeName
+        - name: FALCO_GRPC_BIND_ADDRESS
+          value: "0.0.0.0:5060"
+        - name: FALCO_GRPC_HOSTNAME
+          valueFrom:
+            fieldRef:
+              fieldPath: status.podIP
+        volumeMounts:
+        - name: proc
+          mountPath: /host/proc
+          readOnly: true
+        - name: boot
+          mountPath: /host/boot
+          readOnly: true
+        - name: lib-modules
+          mountPath: /host/lib/modules
+          readOnly: true
+        - name: usr
+          mountPath: /host/usr
+          readOnly: true
+        - name: etc
+          mountPath: /host/etc
+          readOnly: true
+        - name: dev
+          mountPath: /host/dev
+          readOnly: true
+        - name: sys
+          mountPath: /host/sys
+          readOnly: true
+        - name: falco-config
+          mountPath: /etc/falco
+        - name: run-containerd
+          mountPath: /run/containerd
+          readOnly: true
+        - name: var-run-docker
+          mountPath: /var/run/docker.sock
+          readOnly: true
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 8765
+          initialDelaySeconds: 60
+          periodSeconds: 60
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: 8765
+          initialDelaySeconds: 30
+          periodSeconds: 30
+      volumes:
+      - name: proc
+        hostPath:
+          path: /proc
+      - name: boot
+        hostPath:
+          path: /boot
+      - name: lib-modules
+        hostPath:
+          path: /lib/modules
+      - name: usr
+        hostPath:
+          path: /usr
+      - name: etc
+        hostPath:
+          path: /etc
+      - name: dev
+        hostPath:
+          path: /dev
+      - name: sys
+        hostPath:
+          path: /sys
+      - name: run-containerd
+        hostPath:
+          path: /run/containerd
+      - name: var-run-docker
+        hostPath:
+          path: /var/run/docker.sock
+      - name: falco-config
+        configMap:
+          name: falco-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: falco
+  namespace: falco-system
+  labels:
+    app.kubernetes.io/name: falco
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "8765"
+spec:
+  type: ClusterIP
+  ports:
+  - name: grpc
+    port: 5060
+    targetPort: 5060
+  - name: http
+    port: 8765
+    targetPort: 8765
+  selector:
+    app.kubernetes.io/name: falco
+---
+# Falco Exporter for Prometheus metrics
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: falco-exporter
+  namespace: falco-system
+  labels:
+    app.kubernetes.io/name: falco-exporter
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: falco-exporter
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: falco-exporter
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9376"
+    spec:
+      containers:
+      - name: falco-exporter
+        image: falcosecurity/falco-exporter:0.8.0
+        args:
+        - --web.listen-address=0.0.0.0:9376
+        - --client.hostname=falco.falco-system.svc.cluster.local
+        - --client.port=5060
+        ports:
+        - name: metrics
+          containerPort: 9376
+        - name: events
+          containerPort: 9376
+        resources:
+          requests:
+            memory: "64Mi"
+            cpu: "50m"
+          limits:
+            memory: "128Mi"
+            cpu: "100m"
+        livenessProbe:
+          httpGet:
+            path: /metrics
+            port: 9376
+          initialDelaySeconds: 30
+          periodSeconds: 30
+        readinessProbe:
+          httpGet:
+            path: /metrics
+            port: 9376
+          initialDelaySeconds: 15
+          periodSeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: falco-exporter
+  namespace: falco-system
+  labels:
+    app.kubernetes.io/name: falco-exporter
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "9376"
+spec:
+  type: ClusterIP
+  ports:
+  - name: metrics
+    port: 9376
+    targetPort: 9376
+  selector:
+    app.kubernetes.io/name: falco-exporter

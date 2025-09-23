@@ -1,0 +1,3595 @@
+{
+  "cycles": 32,
+  "avg_cpu_percent": 97.12,
+  "p95_duration_ms": 29.89,
+  "snapshots": [
+    {
+      "name": "cpu_cycle_0",
+      "started_at": "2025-09-22T12:18:08.606499+00:00",
+      "ended_at": "2025-09-22T12:18:08.607585+00:00",
+      "duration_ms": 1.0859999999999999,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.512,
+      "extra": {
+        "total_calls": 2,
+        "top_functions": [
+          {
+            "function": "load_generator.py:25:_cpu_task",
+            "call_count": 1,
+            "cumulative_time_ms": 0.997,
+            "self_time_ms": 0.997,
+            "time_per_call_ms": 0.997
+          },
+          {
+            "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.016,
+            "self_time_ms": 0.016,
+            "time_per_call_ms": 0.016
+          }
+        ],
+        "profile_print": "         2 function calls in 0.001 seconds\n\n   Ordered by: cumulative time\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.001    0.001    0.001    0.001 load_generator.py:25(_cpu_task)\n        1    0.000    0.000    0.000    0.000 {method 'disable' of '_lsprof.Profiler' objects}\n\n\n"
+      }
+    },
+    {
+      "name": "io_cycle_0",
+      "started_at": "2025-09-22T12:18:08.607706+00:00",
+      "ended_at": "2025-09-22T12:18:08.631728+00:00",
+      "duration_ms": 24.022000000000002,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.566,
+      "extra": {
+        "total_calls": 784,
+        "top_functions": [
+          {
+            "function": "base_events.py:1970:_run_once",
+            "call_count": 6,
+            "cumulative_time_ms": 23.857,
+            "self_time_ms": 0.117,
+            "time_per_call_ms": 0.02
+          },
+          {
+            "function": "windows_events.py:444:select",
+            "call_count": 6,
+            "cumulative_time_ms": 23.392,
+            "self_time_ms": 0.009,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "windows_events.py:762:_poll",
+            "call_count": 6,
+            "cumulative_time_ms": 23.383,
+            "self_time_ms": 0.023,
+            "time_per_call_ms": 0.004
+          },
+          {
+            "function": "~:0:<built-in method _overlapped.GetQueuedCompletionStatus>",
+            "call_count": 6,
+            "cumulative_time_ms": 23.351,
+            "self_time_ms": 23.351,
+            "time_per_call_ms": 3.892
+          },
+          {
+            "function": "events.py:87:_run",
+            "call_count": 34,
+            "cumulative_time_ms": 0.342,
+            "self_time_ms": 0.022,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "~:0:<method 'run' of '_contextvars.Context' objects>",
+            "call_count": 34,
+            "cumulative_time_ms": 0.32,
+            "self_time_ms": 0.032,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "load_generator.py:33:_single",
+            "call_count": 16,
+            "cumulative_time_ms": 0.108,
+            "self_time_ms": 0.015,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "tasks.py:703:sleep",
+            "call_count": 16,
+            "cumulative_time_ms": 0.091,
+            "self_time_ms": 0.023,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "load_generator.py:32:_io_task",
+            "call_count": 2,
+            "cumulative_time_ms": 0.08,
+            "self_time_ms": 0.009,
+            "time_per_call_ms": 0.005
+          },
+          {
+            "function": "tasks.py:784:gather",
+            "call_count": 1,
+            "cumulative_time_ms": 0.071,
+            "self_time_ms": 0.014,
+            "time_per_call_ms": 0.014
+          }
+        ],
+        "profile_print": "         784 function calls in 0.024 seconds\n\n   Ordered by: cumulative time\n   List reduced from 75 to 10 due to restriction <10>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        6    0.000    0.000    0.024    0.004 base_events.py:1970(_run_once)\n        6    0.000    0.000    0.023    0.004 windows_events.py:444(select)\n        6    0.000    0.000    0.023    0.004 windows_events.py:762(_poll)\n        6    0.023    0.004    0.023    0.004 {built-in method _overlapped.GetQueuedCompletionStatus}\n       34    0.000    0.000    0.000    0.000 events.py:87(_run)\n       34    0.000    0.000    0.000    0.000 {method 'run' of '_contextvars.Context' objects}\n       16    0.000    0.000    0.000    0.000 load_generator.py:33(_single)\n       16    0.000    0.000    0.000    0.000 tasks.py:703(sleep)\n        2    0.000    0.000    0.000    0.000 load_generator.py:32(_io_task)\n        1    0.000    0.000    0.000    0.000 tasks.py:784(gather)\n\n\n"
+      }
+    },
+    {
+      "name": "cpu_cycle_1",
+      "started_at": "2025-09-22T12:18:08.632575+00:00",
+      "ended_at": "2025-09-22T12:18:08.634259+00:00",
+      "duration_ms": 1.684,
+      "cpu_percent": 881.0,
+      "memory_mb": 52.633,
+      "extra": {
+        "total_calls": 2,
+        "top_functions": [
+          {
+            "function": "load_generator.py:25:_cpu_task",
+            "call_count": 1,
+            "cumulative_time_ms": 1.574,
+            "self_time_ms": 1.574,
+            "time_per_call_ms": 1.574
+          },
+          {
+            "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.045,
+            "self_time_ms": 0.045,
+            "time_per_call_ms": 0.045
+          }
+        ],
+        "profile_print": "         2 function calls in 0.002 seconds\n\n   Ordered by: cumulative time\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.002    0.002    0.002    0.002 load_generator.py:25(_cpu_task)\n        1    0.000    0.000    0.000    0.000 {method 'disable' of '_lsprof.Profiler' objects}\n\n\n"
+      }
+    },
+    {
+      "name": "io_cycle_1",
+      "started_at": "2025-09-22T12:18:08.634477+00:00",
+      "ended_at": "2025-09-22T12:18:08.663653+00:00",
+      "duration_ms": 29.176000000000002,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.633,
+      "extra": {
+        "total_calls": 801,
+        "top_functions": [
+          {
+            "function": "base_events.py:1970:_run_once",
+            "call_count": 8,
+            "cumulative_time_ms": 29.002,
+            "self_time_ms": 0.115,
+            "time_per_call_ms": 0.014
+          },
+          {
+            "function": "windows_events.py:444:select",
+            "call_count": 8,
+            "cumulative_time_ms": 28.331,
+            "self_time_ms": 0.012,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "windows_events.py:762:_poll",
+            "call_count": 8,
+            "cumulative_time_ms": 28.319,
+            "self_time_ms": 0.045,
+            "time_per_call_ms": 0.006
+          },
+          {
+            "function": "~:0:<built-in method _overlapped.GetQueuedCompletionStatus>",
+            "call_count": 8,
+            "cumulative_time_ms": 28.261,
+            "self_time_ms": 28.261,
+            "time_per_call_ms": 3.533
+          },
+          {
+            "function": "events.py:87:_run",
+            "call_count": 33,
+            "cumulative_time_ms": 0.483,
+            "self_time_ms": 0.042,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "~:0:<method 'run' of '_contextvars.Context' objects>",
+            "call_count": 33,
+            "cumulative_time_ms": 0.441,
+            "self_time_ms": 0.062,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "load_generator.py:33:_single",
+            "call_count": 16,
+            "cumulative_time_ms": 0.147,
+            "self_time_ms": 0.027,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "tasks.py:703:sleep",
+            "call_count": 16,
+            "cumulative_time_ms": 0.118,
+            "self_time_ms": 0.033,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "load_generator.py:32:_io_task",
+            "call_count": 2,
+            "cumulative_time_ms": 0.092,
+            "self_time_ms": 0.009,
+            "time_per_call_ms": 0.004
+          },
+          {
+            "function": "base_events.py:823:call_soon",
+            "call_count": 25,
+            "cumulative_time_ms": 0.086,
+            "self_time_ms": 0.023,
+            "time_per_call_ms": 0.001
+          }
+        ],
+        "profile_print": "         801 function calls in 0.029 seconds\n\n   Ordered by: cumulative time\n   List reduced from 66 to 10 due to restriction <10>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        8    0.000    0.000    0.029    0.004 base_events.py:1970(_run_once)\n        8    0.000    0.000    0.028    0.004 windows_events.py:444(select)\n        8    0.000    0.000    0.028    0.004 windows_events.py:762(_poll)\n        8    0.028    0.004    0.028    0.004 {built-in method _overlapped.GetQueuedCompletionStatus}\n       33    0.000    0.000    0.000    0.000 events.py:87(_run)\n       33    0.000    0.000    0.000    0.000 {method 'run' of '_contextvars.Context' objects}\n       16    0.000    0.000    0.000    0.000 load_generator.py:33(_single)\n       16    0.000    0.000    0.000    0.000 tasks.py:703(sleep)\n        2    0.000    0.000    0.000    0.000 load_generator.py:32(_io_task)\n       25    0.000    0.000    0.000    0.000 base_events.py:823(call_soon)\n\n\n"
+      }
+    },
+    {
+      "name": "cpu_cycle_2",
+      "started_at": "2025-09-22T12:18:08.664725+00:00",
+      "ended_at": "2025-09-22T12:18:08.665877+00:00",
+      "duration_ms": 1.1520000000000001,
+      "cpu_percent": 1335.4,
+      "memory_mb": 52.648,
+      "extra": {
+        "total_calls": 2,
+        "top_functions": [
+          {
+            "function": "load_generator.py:25:_cpu_task",
+            "call_count": 1,
+            "cumulative_time_ms": 1.072,
+            "self_time_ms": 1.072,
+            "time_per_call_ms": 1.072
+          },
+          {
+            "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.022,
+            "self_time_ms": 0.022,
+            "time_per_call_ms": 0.022
+          }
+        ],
+        "profile_print": "         2 function calls in 0.001 seconds\n\n   Ordered by: cumulative time\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.001    0.001    0.001    0.001 load_generator.py:25(_cpu_task)\n        1    0.000    0.000    0.000    0.000 {method 'disable' of '_lsprof.Profiler' objects}\n\n\n"
+      }
+    },
+    {
+      "name": "io_cycle_2",
+      "started_at": "2025-09-22T12:18:08.665996+00:00",
+      "ended_at": "2025-09-22T12:18:08.695194+00:00",
+      "duration_ms": 29.198,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.648,
+      "extra": {
+        "total_calls": 838,
+        "top_functions": [
+          {
+            "function": "base_events.py:1970:_run_once",
+            "call_count": 11,
+            "cumulative_time_ms": 29.04,
+            "self_time_ms": 0.091,
+            "time_per_call_ms": 0.008
+          },
+          {
+            "function": "windows_events.py:444:select",
+            "call_count": 11,
+            "cumulative_time_ms": 28.569,
+            "self_time_ms": 0.011,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "windows_events.py:762:_poll",
+            "call_count": 11,
+            "cumulative_time_ms": 28.558,
+            "self_time_ms": 0.037,
+            "time_per_call_ms": 0.003
+          },
+          {
+            "function": "~:0:<built-in method _overlapped.GetQueuedCompletionStatus>",
+            "call_count": 11,
+            "cumulative_time_ms": 28.509,
+            "self_time_ms": 28.509,
+            "time_per_call_ms": 2.592
+          },
+          {
+            "function": "events.py:87:_run",
+            "call_count": 33,
+            "cumulative_time_ms": 0.323,
+            "self_time_ms": 0.027,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "~:0:<method 'run' of '_contextvars.Context' objects>",
+            "call_count": 33,
+            "cumulative_time_ms": 0.296,
+            "self_time_ms": 0.034,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "load_generator.py:33:_single",
+            "call_count": 16,
+            "cumulative_time_ms": 0.113,
+            "self_time_ms": 0.016,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "tasks.py:703:sleep",
+            "call_count": 16,
+            "cumulative_time_ms": 0.096,
+            "self_time_ms": 0.024,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "load_generator.py:32:_io_task",
+            "call_count": 2,
+            "cumulative_time_ms": 0.094,
+            "self_time_ms": 0.007,
+            "time_per_call_ms": 0.003
+          },
+          {
+            "function": "tasks.py:784:gather",
+            "call_count": 1,
+            "cumulative_time_ms": 0.087,
+            "self_time_ms": 0.014,
+            "time_per_call_ms": 0.014
+          }
+        ],
+        "profile_print": "         838 function calls in 0.029 seconds\n\n   Ordered by: cumulative time\n   List reduced from 66 to 10 due to restriction <10>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n       11    0.000    0.000    0.029    0.003 base_events.py:1970(_run_once)\n       11    0.000    0.000    0.029    0.003 windows_events.py:444(select)\n       11    0.000    0.000    0.029    0.003 windows_events.py:762(_poll)\n       11    0.029    0.003    0.029    0.003 {built-in method _overlapped.GetQueuedCompletionStatus}\n       33    0.000    0.000    0.000    0.000 events.py:87(_run)\n       33    0.000    0.000    0.000    0.000 {method 'run' of '_contextvars.Context' objects}\n       16    0.000    0.000    0.000    0.000 load_generator.py:33(_single)\n       16    0.000    0.000    0.000    0.000 tasks.py:703(sleep)\n        2    0.000    0.000    0.000    0.000 load_generator.py:32(_io_task)\n        1    0.000    0.000    0.000    0.000 tasks.py:784(gather)\n\n\n"
+      }
+    },
+    {
+      "name": "cpu_cycle_3",
+      "started_at": "2025-09-22T12:18:08.695788+00:00",
+      "ended_at": "2025-09-22T12:18:08.697018+00:00",
+      "duration_ms": 1.23,
+      "cpu_percent": 1242.7,
+      "memory_mb": 52.652,
+      "extra": {
+        "total_calls": 2,
+        "top_functions": [
+          {
+            "function": "load_generator.py:25:_cpu_task",
+            "call_count": 1,
+            "cumulative_time_ms": 1.154,
+            "self_time_ms": 1.154,
+            "time_per_call_ms": 1.154
+          },
+          {
+            "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.031,
+            "self_time_ms": 0.031,
+            "time_per_call_ms": 0.031
+          }
+        ],
+        "profile_print": "         2 function calls in 0.001 seconds\n\n   Ordered by: cumulative time\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.001    0.001    0.001    0.001 load_generator.py:25(_cpu_task)\n        1    0.000    0.000    0.000    0.000 {method 'disable' of '_lsprof.Profiler' objects}\n\n\n"
+      }
+    },
+    {
+      "name": "io_cycle_3",
+      "started_at": "2025-09-22T12:18:08.697176+00:00",
+      "ended_at": "2025-09-22T12:18:08.727056+00:00",
+      "duration_ms": 29.88,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.652,
+      "extra": {
+        "total_calls": 801,
+        "top_functions": [
+          {
+            "function": "base_events.py:1970:_run_once",
+            "call_count": 8,
+            "cumulative_time_ms": 29.727,
+            "self_time_ms": 0.125,
+            "time_per_call_ms": 0.016
+          },
+          {
+            "function": "windows_events.py:444:select",
+            "call_count": 8,
+            "cumulative_time_ms": 29.043,
+            "self_time_ms": 0.013,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "windows_events.py:762:_poll",
+            "call_count": 8,
+            "cumulative_time_ms": 29.03,
+            "self_time_ms": 0.044,
+            "time_per_call_ms": 0.005
+          },
+          {
+            "function": "~:0:<built-in method _overlapped.GetQueuedCompletionStatus>",
+            "call_count": 8,
+            "cumulative_time_ms": 28.971,
+            "self_time_ms": 28.971,
+            "time_per_call_ms": 3.621
+          },
+          {
+            "function": "events.py:87:_run",
+            "call_count": 33,
+            "cumulative_time_ms": 0.483,
+            "self_time_ms": 0.045,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "~:0:<method 'run' of '_contextvars.Context' objects>",
+            "call_count": 33,
+            "cumulative_time_ms": 0.438,
+            "self_time_ms": 0.046,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "futures.py:310:_set_result_unless_cancelled",
+            "call_count": 8,
+            "cumulative_time_ms": 0.136,
+            "self_time_ms": 0.06,
+            "time_per_call_ms": 0.007
+          },
+          {
+            "function": "load_generator.py:33:_single",
+            "call_count": 16,
+            "cumulative_time_ms": 0.12,
+            "self_time_ms": 0.019,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "tasks.py:703:sleep",
+            "call_count": 16,
+            "cumulative_time_ms": 0.099,
+            "self_time_ms": 0.028,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "load_generator.py:32:_io_task",
+            "call_count": 2,
+            "cumulative_time_ms": 0.088,
+            "self_time_ms": 0.008,
+            "time_per_call_ms": 0.004
+          }
+        ],
+        "profile_print": "         801 function calls in 0.030 seconds\n\n   Ordered by: cumulative time\n   List reduced from 66 to 10 due to restriction <10>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        8    0.000    0.000    0.030    0.004 base_events.py:1970(_run_once)\n        8    0.000    0.000    0.029    0.004 windows_events.py:444(select)\n        8    0.000    0.000    0.029    0.004 windows_events.py:762(_poll)\n        8    0.029    0.004    0.029    0.004 {built-in method _overlapped.GetQueuedCompletionStatus}\n       33    0.000    0.000    0.000    0.000 events.py:87(_run)\n       33    0.000    0.000    0.000    0.000 {method 'run' of '_contextvars.Context' objects}\n        8    0.000    0.000    0.000    0.000 futures.py:310(_set_result_unless_cancelled)\n       16    0.000    0.000    0.000    0.000 load_generator.py:33(_single)\n       16    0.000    0.000    0.000    0.000 tasks.py:703(sleep)\n        2    0.000    0.000    0.000    0.000 load_generator.py:32(_io_task)\n\n\n"
+      }
+    },
+    {
+      "name": "cpu_cycle_4",
+      "started_at": "2025-09-22T12:18:08.727804+00:00",
+      "ended_at": "2025-09-22T12:18:08.729020+00:00",
+      "duration_ms": 1.216,
+      "cpu_percent": 1284.7,
+      "memory_mb": 52.652,
+      "extra": {
+        "total_calls": 2,
+        "top_functions": [
+          {
+            "function": "load_generator.py:25:_cpu_task",
+            "call_count": 1,
+            "cumulative_time_ms": 1.152,
+            "self_time_ms": 1.152,
+            "time_per_call_ms": 1.152
+          },
+          {
+            "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.017,
+            "self_time_ms": 0.017,
+            "time_per_call_ms": 0.017
+          }
+        ],
+        "profile_print": "         2 function calls in 0.001 seconds\n\n   Ordered by: cumulative time\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.001    0.001    0.001    0.001 load_generator.py:25(_cpu_task)\n        1    0.000    0.000    0.000    0.000 {method 'disable' of '_lsprof.Profiler' objects}\n\n\n"
+      }
+    },
+    {
+      "name": "io_cycle_4",
+      "started_at": "2025-09-22T12:18:08.729093+00:00",
+      "ended_at": "2025-09-22T12:18:08.758298+00:00",
+      "duration_ms": 29.205,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.652,
+      "extra": {
+        "total_calls": 801,
+        "top_functions": [
+          {
+            "function": "base_events.py:1970:_run_once",
+            "call_count": 8,
+            "cumulative_time_ms": 29.071,
+            "self_time_ms": 0.112,
+            "time_per_call_ms": 0.014
+          },
+          {
+            "function": "windows_events.py:444:select",
+            "call_count": 8,
+            "cumulative_time_ms": 28.466,
+            "self_time_ms": 0.014,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "windows_events.py:762:_poll",
+            "call_count": 8,
+            "cumulative_time_ms": 28.452,
+            "self_time_ms": 0.044,
+            "time_per_call_ms": 0.005
+          },
+          {
+            "function": "~:0:<built-in method _overlapped.GetQueuedCompletionStatus>",
+            "call_count": 8,
+            "cumulative_time_ms": 28.38,
+            "self_time_ms": 28.38,
+            "time_per_call_ms": 3.548
+          },
+          {
+            "function": "events.py:87:_run",
+            "call_count": 33,
+            "cumulative_time_ms": 0.364,
+            "self_time_ms": 0.032,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "~:0:<method 'run' of '_contextvars.Context' objects>",
+            "call_count": 33,
+            "cumulative_time_ms": 0.332,
+            "self_time_ms": 0.039,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "load_generator.py:33:_single",
+            "call_count": 16,
+            "cumulative_time_ms": 0.114,
+            "self_time_ms": 0.017,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "tasks.py:703:sleep",
+            "call_count": 16,
+            "cumulative_time_ms": 0.096,
+            "self_time_ms": 0.025,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "~:0:<built-in method _heapq.heappop>",
+            "call_count": 8,
+            "cumulative_time_ms": 0.089,
+            "self_time_ms": 0.071,
+            "time_per_call_ms": 0.009
+          },
+          {
+            "function": "load_generator.py:32:_io_task",
+            "call_count": 2,
+            "cumulative_time_ms": 0.078,
+            "self_time_ms": 0.006,
+            "time_per_call_ms": 0.003
+          }
+        ],
+        "profile_print": "         801 function calls in 0.029 seconds\n\n   Ordered by: cumulative time\n   List reduced from 66 to 10 due to restriction <10>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        8    0.000    0.000    0.029    0.004 base_events.py:1970(_run_once)\n        8    0.000    0.000    0.028    0.004 windows_events.py:444(select)\n        8    0.000    0.000    0.028    0.004 windows_events.py:762(_poll)\n        8    0.028    0.004    0.028    0.004 {built-in method _overlapped.GetQueuedCompletionStatus}\n       33    0.000    0.000    0.000    0.000 events.py:87(_run)\n       33    0.000    0.000    0.000    0.000 {method 'run' of '_contextvars.Context' objects}\n       16    0.000    0.000    0.000    0.000 load_generator.py:33(_single)\n       16    0.000    0.000    0.000    0.000 tasks.py:703(sleep)\n        8    0.000    0.000    0.000    0.000 {built-in method _heapq.heappop}\n        2    0.000    0.000    0.000    0.000 load_generator.py:32(_io_task)\n\n\n"
+      }
+    },
+    {
+      "name": "cpu_cycle_5",
+      "started_at": "2025-09-22T12:18:08.759370+00:00",
+      "ended_at": "2025-09-22T12:18:08.760651+00:00",
+      "duration_ms": 1.281,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.656,
+      "extra": {
+        "total_calls": 2,
+        "top_functions": [
+          {
+            "function": "load_generator.py:25:_cpu_task",
+            "call_count": 1,
+            "cumulative_time_ms": 1.202,
+            "self_time_ms": 1.202,
+            "time_per_call_ms": 1.202
+          },
+          {
+            "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.019,
+            "self_time_ms": 0.019,
+            "time_per_call_ms": 0.019
+          }
+        ],
+        "profile_print": "         2 function calls in 0.001 seconds\n\n   Ordered by: cumulative time\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.001    0.001    0.001    0.001 load_generator.py:25(_cpu_task)\n        1    0.000    0.000    0.000    0.000 {method 'disable' of '_lsprof.Profiler' objects}\n\n\n"
+      }
+    },
+    {
+      "name": "io_cycle_5",
+      "started_at": "2025-09-22T12:18:08.760757+00:00",
+      "ended_at": "2025-09-22T12:18:08.789756+00:00",
+      "duration_ms": 28.999,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.656,
+      "extra": {
+        "total_calls": 825,
+        "top_functions": [
+          {
+            "function": "base_events.py:1970:_run_once",
+            "call_count": 10,
+            "cumulative_time_ms": 28.784,
+            "self_time_ms": 0.114,
+            "time_per_call_ms": 0.011
+          },
+          {
+            "function": "windows_events.py:444:select",
+            "call_count": 10,
+            "cumulative_time_ms": 28.321,
+            "self_time_ms": 0.012,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "windows_events.py:762:_poll",
+            "call_count": 10,
+            "cumulative_time_ms": 28.309,
+            "self_time_ms": 0.038,
+            "time_per_call_ms": 0.004
+          },
+          {
+            "function": "~:0:<built-in method _overlapped.GetQueuedCompletionStatus>",
+            "call_count": 10,
+            "cumulative_time_ms": 28.262,
+            "self_time_ms": 28.262,
+            "time_per_call_ms": 2.826
+          },
+          {
+            "function": "events.py:87:_run",
+            "call_count": 33,
+            "cumulative_time_ms": 0.297,
+            "self_time_ms": 0.024,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "~:0:<method 'run' of '_contextvars.Context' objects>",
+            "call_count": 33,
+            "cumulative_time_ms": 0.273,
+            "self_time_ms": 0.031,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "load_generator.py:32:_io_task",
+            "call_count": 2,
+            "cumulative_time_ms": 0.138,
+            "self_time_ms": 0.007,
+            "time_per_call_ms": 0.003
+          },
+          {
+            "function": "tasks.py:784:gather",
+            "call_count": 1,
+            "cumulative_time_ms": 0.131,
+            "self_time_ms": 0.044,
+            "time_per_call_ms": 0.044
+          },
+          {
+            "function": "load_generator.py:33:_single",
+            "call_count": 16,
+            "cumulative_time_ms": 0.113,
+            "self_time_ms": 0.016,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "tasks.py:703:sleep",
+            "call_count": 16,
+            "cumulative_time_ms": 0.095,
+            "self_time_ms": 0.024,
+            "time_per_call_ms": 0.001
+          }
+        ],
+        "profile_print": "         825 function calls in 0.029 seconds\n\n   Ordered by: cumulative time\n   List reduced from 66 to 10 due to restriction <10>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n       10    0.000    0.000    0.029    0.003 base_events.py:1970(_run_once)\n       10    0.000    0.000    0.028    0.003 windows_events.py:444(select)\n       10    0.000    0.000    0.028    0.003 windows_events.py:762(_poll)\n       10    0.028    0.003    0.028    0.003 {built-in method _overlapped.GetQueuedCompletionStatus}\n       33    0.000    0.000    0.000    0.000 events.py:87(_run)\n       33    0.000    0.000    0.000    0.000 {method 'run' of '_contextvars.Context' objects}\n        2    0.000    0.000    0.000    0.000 load_generator.py:32(_io_task)\n        1    0.000    0.000    0.000    0.000 tasks.py:784(gather)\n       16    0.000    0.000    0.000    0.000 load_generator.py:33(_single)\n       16    0.000    0.000    0.000    0.000 tasks.py:703(sleep)\n\n\n"
+      }
+    },
+    {
+      "name": "cpu_cycle_6",
+      "started_at": "2025-09-22T12:18:08.790473+00:00",
+      "ended_at": "2025-09-22T12:18:08.791570+00:00",
+      "duration_ms": 1.0970000000000002,
+      "cpu_percent": 1419.4,
+      "memory_mb": 52.672,
+      "extra": {
+        "total_calls": 2,
+        "top_functions": [
+          {
+            "function": "load_generator.py:25:_cpu_task",
+            "call_count": 1,
+            "cumulative_time_ms": 1.043,
+            "self_time_ms": 1.043,
+            "time_per_call_ms": 1.043
+          },
+          {
+            "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.016,
+            "self_time_ms": 0.016,
+            "time_per_call_ms": 0.016
+          }
+        ],
+        "profile_print": "         2 function calls in 0.001 seconds\n\n   Ordered by: cumulative time\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.001    0.001    0.001    0.001 load_generator.py:25(_cpu_task)\n        1    0.000    0.000    0.000    0.000 {method 'disable' of '_lsprof.Profiler' objects}\n\n\n"
+      }
+    },
+    {
+      "name": "io_cycle_6",
+      "started_at": "2025-09-22T12:18:08.791638+00:00",
+      "ended_at": "2025-09-22T12:18:08.820867+00:00",
+      "duration_ms": 29.229000000000003,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.672,
+      "extra": {
+        "total_calls": 803,
+        "top_functions": [
+          {
+            "function": "base_events.py:1970:_run_once",
+            "call_count": 8,
+            "cumulative_time_ms": 29.081,
+            "self_time_ms": 0.119,
+            "time_per_call_ms": 0.015
+          },
+          {
+            "function": "windows_events.py:444:select",
+            "call_count": 8,
+            "cumulative_time_ms": 28.554,
+            "self_time_ms": 0.011,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "windows_events.py:762:_poll",
+            "call_count": 8,
+            "cumulative_time_ms": 28.543,
+            "self_time_ms": 0.035,
+            "time_per_call_ms": 0.004
+          },
+          {
+            "function": "~:0:<built-in method _overlapped.GetQueuedCompletionStatus>",
+            "call_count": 8,
+            "cumulative_time_ms": 28.498,
+            "self_time_ms": 28.498,
+            "time_per_call_ms": 3.562
+          },
+          {
+            "function": "events.py:87:_run",
+            "call_count": 33,
+            "cumulative_time_ms": 0.343,
+            "self_time_ms": 0.03,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "~:0:<method 'run' of '_contextvars.Context' objects>",
+            "call_count": 33,
+            "cumulative_time_ms": 0.313,
+            "self_time_ms": 0.034,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "load_generator.py:33:_single",
+            "call_count": 16,
+            "cumulative_time_ms": 0.118,
+            "self_time_ms": 0.019,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "tasks.py:703:sleep",
+            "call_count": 16,
+            "cumulative_time_ms": 0.098,
+            "self_time_ms": 0.022,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "load_generator.py:32:_io_task",
+            "call_count": 2,
+            "cumulative_time_ms": 0.092,
+            "self_time_ms": 0.008,
+            "time_per_call_ms": 0.004
+          },
+          {
+            "function": "tasks.py:784:gather",
+            "call_count": 1,
+            "cumulative_time_ms": 0.084,
+            "self_time_ms": 0.016,
+            "time_per_call_ms": 0.016
+          }
+        ],
+        "profile_print": "         803 function calls in 0.029 seconds\n\n   Ordered by: cumulative time\n   List reduced from 66 to 10 due to restriction <10>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        8    0.000    0.000    0.029    0.004 base_events.py:1970(_run_once)\n        8    0.000    0.000    0.029    0.004 windows_events.py:444(select)\n        8    0.000    0.000    0.029    0.004 windows_events.py:762(_poll)\n        8    0.028    0.004    0.028    0.004 {built-in method _overlapped.GetQueuedCompletionStatus}\n       33    0.000    0.000    0.000    0.000 events.py:87(_run)\n       33    0.000    0.000    0.000    0.000 {method 'run' of '_contextvars.Context' objects}\n       16    0.000    0.000    0.000    0.000 load_generator.py:33(_single)\n       16    0.000    0.000    0.000    0.000 tasks.py:703(sleep)\n        2    0.000    0.000    0.000    0.000 load_generator.py:32(_io_task)\n        1    0.000    0.000    0.000    0.000 tasks.py:784(gather)\n\n\n"
+      }
+    },
+    {
+      "name": "cpu_cycle_7",
+      "started_at": "2025-09-22T12:18:08.821740+00:00",
+      "ended_at": "2025-09-22T12:18:08.822910+00:00",
+      "duration_ms": 1.17,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.672,
+      "extra": {
+        "total_calls": 2,
+        "top_functions": [
+          {
+            "function": "load_generator.py:25:_cpu_task",
+            "call_count": 1,
+            "cumulative_time_ms": 1.096,
+            "self_time_ms": 1.096,
+            "time_per_call_ms": 1.096
+          },
+          {
+            "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.017,
+            "self_time_ms": 0.017,
+            "time_per_call_ms": 0.017
+          }
+        ],
+        "profile_print": "         2 function calls in 0.001 seconds\n\n   Ordered by: cumulative time\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.001    0.001    0.001    0.001 load_generator.py:25(_cpu_task)\n        1    0.000    0.000    0.000    0.000 {method 'disable' of '_lsprof.Profiler' objects}\n\n\n"
+      }
+    },
+    {
+      "name": "io_cycle_7",
+      "started_at": "2025-09-22T12:18:08.822988+00:00",
+      "ended_at": "2025-09-22T12:18:08.852605+00:00",
+      "duration_ms": 29.617,
+      "cpu_percent": 52.7,
+      "memory_mb": 52.672,
+      "extra": {
+        "total_calls": 825,
+        "top_functions": [
+          {
+            "function": "base_events.py:1970:_run_once",
+            "call_count": 10,
+            "cumulative_time_ms": 29.457,
+            "self_time_ms": 0.107,
+            "time_per_call_ms": 0.011
+          },
+          {
+            "function": "windows_events.py:444:select",
+            "call_count": 10,
+            "cumulative_time_ms": 28.871,
+            "self_time_ms": 0.012,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "windows_events.py:762:_poll",
+            "call_count": 10,
+            "cumulative_time_ms": 28.86,
+            "self_time_ms": 0.083,
+            "time_per_call_ms": 0.008
+          },
+          {
+            "function": "~:0:<built-in method _overlapped.GetQueuedCompletionStatus>",
+            "call_count": 10,
+            "cumulative_time_ms": 28.765,
+            "self_time_ms": 28.765,
+            "time_per_call_ms": 2.877
+          },
+          {
+            "function": "events.py:87:_run",
+            "call_count": 33,
+            "cumulative_time_ms": 0.421,
+            "self_time_ms": 0.038,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "~:0:<method 'run' of '_contextvars.Context' objects>",
+            "call_count": 33,
+            "cumulative_time_ms": 0.382,
+            "self_time_ms": 0.05,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "load_generator.py:33:_single",
+            "call_count": 16,
+            "cumulative_time_ms": 0.119,
+            "self_time_ms": 0.019,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "load_generator.py:32:_io_task",
+            "call_count": 2,
+            "cumulative_time_ms": 0.098,
+            "self_time_ms": 0.006,
+            "time_per_call_ms": 0.003
+          },
+          {
+            "function": "tasks.py:703:sleep",
+            "call_count": 16,
+            "cumulative_time_ms": 0.098,
+            "self_time_ms": 0.026,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "tasks.py:784:gather",
+            "call_count": 1,
+            "cumulative_time_ms": 0.093,
+            "self_time_ms": 0.023,
+            "time_per_call_ms": 0.023
+          }
+        ],
+        "profile_print": "         825 function calls in 0.030 seconds\n\n   Ordered by: cumulative time\n   List reduced from 66 to 10 due to restriction <10>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n       10    0.000    0.000    0.029    0.003 base_events.py:1970(_run_once)\n       10    0.000    0.000    0.029    0.003 windows_events.py:444(select)\n       10    0.000    0.000    0.029    0.003 windows_events.py:762(_poll)\n       10    0.029    0.003    0.029    0.003 {built-in method _overlapped.GetQueuedCompletionStatus}\n       33    0.000    0.000    0.000    0.000 events.py:87(_run)\n       33    0.000    0.000    0.000    0.000 {method 'run' of '_contextvars.Context' objects}\n       16    0.000    0.000    0.000    0.000 load_generator.py:33(_single)\n        2    0.000    0.000    0.000    0.000 load_generator.py:32(_io_task)\n       16    0.000    0.000    0.000    0.000 tasks.py:703(sleep)\n        1    0.000    0.000    0.000    0.000 tasks.py:784(gather)\n\n\n"
+      }
+    },
+    {
+      "name": "cpu_cycle_8",
+      "started_at": "2025-09-22T12:18:08.853454+00:00",
+      "ended_at": "2025-09-22T12:18:08.854633+00:00",
+      "duration_ms": 1.1789999999999998,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.688,
+      "extra": {
+        "total_calls": 2,
+        "top_functions": [
+          {
+            "function": "load_generator.py:25:_cpu_task",
+            "call_count": 1,
+            "cumulative_time_ms": 1.108,
+            "self_time_ms": 1.108,
+            "time_per_call_ms": 1.108
+          },
+          {
+            "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.022,
+            "self_time_ms": 0.022,
+            "time_per_call_ms": 0.022
+          }
+        ],
+        "profile_print": "         2 function calls in 0.001 seconds\n\n   Ordered by: cumulative time\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.001    0.001    0.001    0.001 load_generator.py:25(_cpu_task)\n        1    0.000    0.000    0.000    0.000 {method 'disable' of '_lsprof.Profiler' objects}\n\n\n"
+      }
+    },
+    {
+      "name": "io_cycle_8",
+      "started_at": "2025-09-22T12:18:08.854743+00:00",
+      "ended_at": "2025-09-22T12:18:08.884296+00:00",
+      "duration_ms": 29.553,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.688,
+      "extra": {
+        "total_calls": 801,
+        "top_functions": [
+          {
+            "function": "base_events.py:1970:_run_once",
+            "call_count": 8,
+            "cumulative_time_ms": 29.408,
+            "self_time_ms": 0.223,
+            "time_per_call_ms": 0.028
+          },
+          {
+            "function": "windows_events.py:444:select",
+            "call_count": 8,
+            "cumulative_time_ms": 28.782,
+            "self_time_ms": 0.01,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "windows_events.py:762:_poll",
+            "call_count": 8,
+            "cumulative_time_ms": 28.773,
+            "self_time_ms": 0.035,
+            "time_per_call_ms": 0.004
+          },
+          {
+            "function": "~:0:<built-in method _overlapped.GetQueuedCompletionStatus>",
+            "call_count": 8,
+            "cumulative_time_ms": 28.728,
+            "self_time_ms": 28.728,
+            "time_per_call_ms": 3.591
+          },
+          {
+            "function": "events.py:87:_run",
+            "call_count": 33,
+            "cumulative_time_ms": 0.352,
+            "self_time_ms": 0.031,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "~:0:<method 'run' of '_contextvars.Context' objects>",
+            "call_count": 33,
+            "cumulative_time_ms": 0.321,
+            "self_time_ms": 0.041,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "load_generator.py:33:_single",
+            "call_count": 16,
+            "cumulative_time_ms": 0.109,
+            "self_time_ms": 0.019,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "tasks.py:703:sleep",
+            "call_count": 16,
+            "cumulative_time_ms": 0.089,
+            "self_time_ms": 0.024,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "load_generator.py:32:_io_task",
+            "call_count": 2,
+            "cumulative_time_ms": 0.087,
+            "self_time_ms": 0.007,
+            "time_per_call_ms": 0.003
+          },
+          {
+            "function": "tasks.py:784:gather",
+            "call_count": 1,
+            "cumulative_time_ms": 0.081,
+            "self_time_ms": 0.014,
+            "time_per_call_ms": 0.014
+          }
+        ],
+        "profile_print": "         801 function calls in 0.030 seconds\n\n   Ordered by: cumulative time\n   List reduced from 66 to 10 due to restriction <10>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        8    0.000    0.000    0.029    0.004 base_events.py:1970(_run_once)\n        8    0.000    0.000    0.029    0.004 windows_events.py:444(select)\n        8    0.000    0.000    0.029    0.004 windows_events.py:762(_poll)\n        8    0.029    0.004    0.029    0.004 {built-in method _overlapped.GetQueuedCompletionStatus}\n       33    0.000    0.000    0.000    0.000 events.py:87(_run)\n       33    0.000    0.000    0.000    0.000 {method 'run' of '_contextvars.Context' objects}\n       16    0.000    0.000    0.000    0.000 load_generator.py:33(_single)\n       16    0.000    0.000    0.000    0.000 tasks.py:703(sleep)\n        2    0.000    0.000    0.000    0.000 load_generator.py:32(_io_task)\n        1    0.000    0.000    0.000    0.000 tasks.py:784(gather)\n\n\n"
+      }
+    },
+    {
+      "name": "cpu_cycle_9",
+      "started_at": "2025-09-22T12:18:08.884979+00:00",
+      "ended_at": "2025-09-22T12:18:08.886147+00:00",
+      "duration_ms": 1.168,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.688,
+      "extra": {
+        "total_calls": 2,
+        "top_functions": [
+          {
+            "function": "load_generator.py:25:_cpu_task",
+            "call_count": 1,
+            "cumulative_time_ms": 1.111,
+            "self_time_ms": 1.111,
+            "time_per_call_ms": 1.111
+          },
+          {
+            "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.017,
+            "self_time_ms": 0.017,
+            "time_per_call_ms": 0.017
+          }
+        ],
+        "profile_print": "         2 function calls in 0.001 seconds\n\n   Ordered by: cumulative time\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.001    0.001    0.001    0.001 load_generator.py:25(_cpu_task)\n        1    0.000    0.000    0.000    0.000 {method 'disable' of '_lsprof.Profiler' objects}\n\n\n"
+      }
+    },
+    {
+      "name": "io_cycle_9",
+      "started_at": "2025-09-22T12:18:08.886217+00:00",
+      "ended_at": "2025-09-22T12:18:08.916065+00:00",
+      "duration_ms": 29.848,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.688,
+      "extra": {
+        "total_calls": 801,
+        "top_functions": [
+          {
+            "function": "base_events.py:1970:_run_once",
+            "call_count": 8,
+            "cumulative_time_ms": 29.526,
+            "self_time_ms": 0.157,
+            "time_per_call_ms": 0.02
+          },
+          {
+            "function": "windows_events.py:444:select",
+            "call_count": 8,
+            "cumulative_time_ms": 28.8,
+            "self_time_ms": 0.014,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "windows_events.py:762:_poll",
+            "call_count": 8,
+            "cumulative_time_ms": 28.787,
+            "self_time_ms": 0.041,
+            "time_per_call_ms": 0.005
+          },
+          {
+            "function": "~:0:<built-in method _overlapped.GetQueuedCompletionStatus>",
+            "call_count": 8,
+            "cumulative_time_ms": 28.735,
+            "self_time_ms": 28.735,
+            "time_per_call_ms": 3.592
+          },
+          {
+            "function": "events.py:87:_run",
+            "call_count": 33,
+            "cumulative_time_ms": 0.421,
+            "self_time_ms": 0.038,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "~:0:<method 'run' of '_contextvars.Context' objects>",
+            "call_count": 33,
+            "cumulative_time_ms": 0.383,
+            "self_time_ms": 0.043,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "load_generator.py:32:_io_task",
+            "call_count": 2,
+            "cumulative_time_ms": 0.242,
+            "self_time_ms": 0.008,
+            "time_per_call_ms": 0.004
+          },
+          {
+            "function": "tasks.py:784:gather",
+            "call_count": 1,
+            "cumulative_time_ms": 0.233,
+            "self_time_ms": 0.021,
+            "time_per_call_ms": 0.021
+          },
+          {
+            "function": "tasks.py:723:ensure_future",
+            "call_count": 8,
+            "cumulative_time_ms": 0.188,
+            "self_time_ms": 0.014,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "base_events.py:823:call_soon",
+            "call_count": 25,
+            "cumulative_time_ms": 0.177,
+            "self_time_ms": 0.022,
+            "time_per_call_ms": 0.001
+          }
+        ],
+        "profile_print": "         801 function calls in 0.030 seconds\n\n   Ordered by: cumulative time\n   List reduced from 66 to 10 due to restriction <10>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        8    0.000    0.000    0.030    0.004 base_events.py:1970(_run_once)\n        8    0.000    0.000    0.029    0.004 windows_events.py:444(select)\n        8    0.000    0.000    0.029    0.004 windows_events.py:762(_poll)\n        8    0.029    0.004    0.029    0.004 {built-in method _overlapped.GetQueuedCompletionStatus}\n       33    0.000    0.000    0.000    0.000 events.py:87(_run)\n       33    0.000    0.000    0.000    0.000 {method 'run' of '_contextvars.Context' objects}\n        2    0.000    0.000    0.000    0.000 load_generator.py:32(_io_task)\n        1    0.000    0.000    0.000    0.000 tasks.py:784(gather)\n        8    0.000    0.000    0.000    0.000 tasks.py:723(ensure_future)\n       25    0.000    0.000    0.000    0.000 base_events.py:823(call_soon)\n\n\n"
+      }
+    },
+    {
+      "name": "cpu_cycle_10",
+      "started_at": "2025-09-22T12:18:08.917582+00:00",
+      "ended_at": "2025-09-22T12:18:08.918849+00:00",
+      "duration_ms": 1.267,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.688,
+      "extra": {
+        "total_calls": 2,
+        "top_functions": [
+          {
+            "function": "load_generator.py:25:_cpu_task",
+            "call_count": 1,
+            "cumulative_time_ms": 1.16,
+            "self_time_ms": 1.16,
+            "time_per_call_ms": 1.16
+          },
+          {
+            "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.019,
+            "self_time_ms": 0.019,
+            "time_per_call_ms": 0.019
+          }
+        ],
+        "profile_print": "         2 function calls in 0.001 seconds\n\n   Ordered by: cumulative time\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.001    0.001    0.001    0.001 load_generator.py:25(_cpu_task)\n        1    0.000    0.000    0.000    0.000 {method 'disable' of '_lsprof.Profiler' objects}\n\n\n"
+      }
+    },
+    {
+      "name": "io_cycle_10",
+      "started_at": "2025-09-22T12:18:08.918936+00:00",
+      "ended_at": "2025-09-22T12:18:08.947986+00:00",
+      "duration_ms": 29.05,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.688,
+      "extra": {
+        "total_calls": 805,
+        "top_functions": [
+          {
+            "function": "base_events.py:1970:_run_once",
+            "call_count": 8,
+            "cumulative_time_ms": 28.905,
+            "self_time_ms": 0.168,
+            "time_per_call_ms": 0.021
+          },
+          {
+            "function": "windows_events.py:444:select",
+            "call_count": 8,
+            "cumulative_time_ms": 28.227,
+            "self_time_ms": 0.014,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "windows_events.py:762:_poll",
+            "call_count": 8,
+            "cumulative_time_ms": 28.214,
+            "self_time_ms": 0.044,
+            "time_per_call_ms": 0.006
+          },
+          {
+            "function": "~:0:<built-in method _overlapped.GetQueuedCompletionStatus>",
+            "call_count": 8,
+            "cumulative_time_ms": 28.155,
+            "self_time_ms": 28.155,
+            "time_per_call_ms": 3.519
+          },
+          {
+            "function": "events.py:87:_run",
+            "call_count": 33,
+            "cumulative_time_ms": 0.415,
+            "self_time_ms": 0.042,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "~:0:<method 'run' of '_contextvars.Context' objects>",
+            "call_count": 33,
+            "cumulative_time_ms": 0.372,
+            "self_time_ms": 0.046,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "load_generator.py:33:_single",
+            "call_count": 16,
+            "cumulative_time_ms": 0.124,
+            "self_time_ms": 0.022,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "tasks.py:703:sleep",
+            "call_count": 16,
+            "cumulative_time_ms": 0.102,
+            "self_time_ms": 0.027,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "load_generator.py:32:_io_task",
+            "call_count": 2,
+            "cumulative_time_ms": 0.083,
+            "self_time_ms": 0.006,
+            "time_per_call_ms": 0.003
+          },
+          {
+            "function": "base_events.py:823:call_soon",
+            "call_count": 25,
+            "cumulative_time_ms": 0.081,
+            "self_time_ms": 0.021,
+            "time_per_call_ms": 0.001
+          }
+        ],
+        "profile_print": "         805 function calls in 0.029 seconds\n\n   Ordered by: cumulative time\n   List reduced from 66 to 10 due to restriction <10>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        8    0.000    0.000    0.029    0.004 base_events.py:1970(_run_once)\n        8    0.000    0.000    0.028    0.004 windows_events.py:444(select)\n        8    0.000    0.000    0.028    0.004 windows_events.py:762(_poll)\n        8    0.028    0.004    0.028    0.004 {built-in method _overlapped.GetQueuedCompletionStatus}\n       33    0.000    0.000    0.000    0.000 events.py:87(_run)\n       33    0.000    0.000    0.000    0.000 {method 'run' of '_contextvars.Context' objects}\n       16    0.000    0.000    0.000    0.000 load_generator.py:33(_single)\n       16    0.000    0.000    0.000    0.000 tasks.py:703(sleep)\n        2    0.000    0.000    0.000    0.000 load_generator.py:32(_io_task)\n       25    0.000    0.000    0.000    0.000 base_events.py:823(call_soon)\n\n\n"
+      }
+    },
+    {
+      "name": "cpu_cycle_11",
+      "started_at": "2025-09-22T12:18:08.948965+00:00",
+      "ended_at": "2025-09-22T12:18:08.950238+00:00",
+      "duration_ms": 1.2730000000000001,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.766,
+      "extra": {
+        "total_calls": 2,
+        "top_functions": [
+          {
+            "function": "load_generator.py:25:_cpu_task",
+            "call_count": 1,
+            "cumulative_time_ms": 1.196,
+            "self_time_ms": 1.196,
+            "time_per_call_ms": 1.196
+          },
+          {
+            "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.02,
+            "self_time_ms": 0.02,
+            "time_per_call_ms": 0.02
+          }
+        ],
+        "profile_print": "         2 function calls in 0.001 seconds\n\n   Ordered by: cumulative time\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.001    0.001    0.001    0.001 load_generator.py:25(_cpu_task)\n        1    0.000    0.000    0.000    0.000 {method 'disable' of '_lsprof.Profiler' objects}\n\n\n"
+      }
+    },
+    {
+      "name": "io_cycle_11",
+      "started_at": "2025-09-22T12:18:08.950492+00:00",
+      "ended_at": "2025-09-22T12:18:08.980080+00:00",
+      "duration_ms": 29.588,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.766,
+      "extra": {
+        "total_calls": 821,
+        "top_functions": [
+          {
+            "function": "base_events.py:1970:_run_once",
+            "call_count": 10,
+            "cumulative_time_ms": 29.347,
+            "self_time_ms": 0.119,
+            "time_per_call_ms": 0.012
+          },
+          {
+            "function": "windows_events.py:444:select",
+            "call_count": 10,
+            "cumulative_time_ms": 28.594,
+            "self_time_ms": 0.014,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "windows_events.py:762:_poll",
+            "call_count": 10,
+            "cumulative_time_ms": 28.58,
+            "self_time_ms": 0.041,
+            "time_per_call_ms": 0.004
+          },
+          {
+            "function": "~:0:<built-in method _overlapped.GetQueuedCompletionStatus>",
+            "call_count": 10,
+            "cumulative_time_ms": 28.527,
+            "self_time_ms": 28.527,
+            "time_per_call_ms": 2.853
+          },
+          {
+            "function": "events.py:87:_run",
+            "call_count": 33,
+            "cumulative_time_ms": 0.56,
+            "self_time_ms": 0.14,
+            "time_per_call_ms": 0.004
+          },
+          {
+            "function": "~:0:<method 'run' of '_contextvars.Context' objects>",
+            "call_count": 33,
+            "cumulative_time_ms": 0.42,
+            "self_time_ms": 0.048,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "load_generator.py:33:_single",
+            "call_count": 16,
+            "cumulative_time_ms": 0.138,
+            "self_time_ms": 0.023,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "tasks.py:703:sleep",
+            "call_count": 16,
+            "cumulative_time_ms": 0.113,
+            "self_time_ms": 0.031,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "load_generator.py:32:_io_task",
+            "call_count": 2,
+            "cumulative_time_ms": 0.107,
+            "self_time_ms": 0.009,
+            "time_per_call_ms": 0.005
+          },
+          {
+            "function": "tasks.py:784:gather",
+            "call_count": 1,
+            "cumulative_time_ms": 0.098,
+            "self_time_ms": 0.018,
+            "time_per_call_ms": 0.018
+          }
+        ],
+        "profile_print": "         821 function calls in 0.029 seconds\n\n   Ordered by: cumulative time\n   List reduced from 66 to 10 due to restriction <10>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n       10    0.000    0.000    0.029    0.003 base_events.py:1970(_run_once)\n       10    0.000    0.000    0.029    0.003 windows_events.py:444(select)\n       10    0.000    0.000    0.029    0.003 windows_events.py:762(_poll)\n       10    0.029    0.003    0.029    0.003 {built-in method _overlapped.GetQueuedCompletionStatus}\n       33    0.000    0.000    0.001    0.000 events.py:87(_run)\n       33    0.000    0.000    0.000    0.000 {method 'run' of '_contextvars.Context' objects}\n       16    0.000    0.000    0.000    0.000 load_generator.py:33(_single)\n       16    0.000    0.000    0.000    0.000 tasks.py:703(sleep)\n        2    0.000    0.000    0.000    0.000 load_generator.py:32(_io_task)\n        1    0.000    0.000    0.000    0.000 tasks.py:784(gather)\n\n\n"
+      }
+    },
+    {
+      "name": "cpu_cycle_12",
+      "started_at": "2025-09-22T12:18:08.980818+00:00",
+      "ended_at": "2025-09-22T12:18:08.981900+00:00",
+      "duration_ms": 1.082,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.766,
+      "extra": {
+        "total_calls": 2,
+        "top_functions": [
+          {
+            "function": "load_generator.py:25:_cpu_task",
+            "call_count": 1,
+            "cumulative_time_ms": 1.026,
+            "self_time_ms": 1.026,
+            "time_per_call_ms": 1.026
+          },
+          {
+            "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.018,
+            "self_time_ms": 0.018,
+            "time_per_call_ms": 0.018
+          }
+        ],
+        "profile_print": "         2 function calls in 0.001 seconds\n\n   Ordered by: cumulative time\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.001    0.001    0.001    0.001 load_generator.py:25(_cpu_task)\n        1    0.000    0.000    0.000    0.000 {method 'disable' of '_lsprof.Profiler' objects}\n\n\n"
+      }
+    },
+    {
+      "name": "io_cycle_12",
+      "started_at": "2025-09-22T12:18:08.981962+00:00",
+      "ended_at": "2025-09-22T12:18:09.011352+00:00",
+      "duration_ms": 29.39,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.766,
+      "extra": {
+        "total_calls": 814,
+        "top_functions": [
+          {
+            "function": "base_events.py:1970:_run_once",
+            "call_count": 9,
+            "cumulative_time_ms": 29.242,
+            "self_time_ms": 0.141,
+            "time_per_call_ms": 0.016
+          },
+          {
+            "function": "windows_events.py:444:select",
+            "call_count": 9,
+            "cumulative_time_ms": 28.476,
+            "self_time_ms": 0.017,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "windows_events.py:762:_poll",
+            "call_count": 9,
+            "cumulative_time_ms": 28.459,
+            "self_time_ms": 0.046,
+            "time_per_call_ms": 0.005
+          },
+          {
+            "function": "~:0:<built-in method _overlapped.GetQueuedCompletionStatus>",
+            "call_count": 9,
+            "cumulative_time_ms": 28.401,
+            "self_time_ms": 28.401,
+            "time_per_call_ms": 3.156
+          },
+          {
+            "function": "events.py:87:_run",
+            "call_count": 33,
+            "cumulative_time_ms": 0.49,
+            "self_time_ms": 0.042,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "~:0:<method 'run' of '_contextvars.Context' objects>",
+            "call_count": 33,
+            "cumulative_time_ms": 0.448,
+            "self_time_ms": 0.061,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "load_generator.py:33:_single",
+            "call_count": 16,
+            "cumulative_time_ms": 0.144,
+            "self_time_ms": 0.028,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "tasks.py:703:sleep",
+            "call_count": 16,
+            "cumulative_time_ms": 0.115,
+            "self_time_ms": 0.031,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "futures.py:310:_set_result_unless_cancelled",
+            "call_count": 8,
+            "cumulative_time_ms": 0.095,
+            "self_time_ms": 0.024,
+            "time_per_call_ms": 0.003
+          },
+          {
+            "function": "~:0:<built-in method _heapq.heappop>",
+            "call_count": 8,
+            "cumulative_time_ms": 0.094,
+            "self_time_ms": 0.07,
+            "time_per_call_ms": 0.009
+          }
+        ],
+        "profile_print": "         814 function calls in 0.029 seconds\n\n   Ordered by: cumulative time\n   List reduced from 66 to 10 due to restriction <10>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        9    0.000    0.000    0.029    0.003 base_events.py:1970(_run_once)\n        9    0.000    0.000    0.028    0.003 windows_events.py:444(select)\n        9    0.000    0.000    0.028    0.003 windows_events.py:762(_poll)\n        9    0.028    0.003    0.028    0.003 {built-in method _overlapped.GetQueuedCompletionStatus}\n       33    0.000    0.000    0.000    0.000 events.py:87(_run)\n       33    0.000    0.000    0.000    0.000 {method 'run' of '_contextvars.Context' objects}\n       16    0.000    0.000    0.000    0.000 load_generator.py:33(_single)\n       16    0.000    0.000    0.000    0.000 tasks.py:703(sleep)\n        8    0.000    0.000    0.000    0.000 futures.py:310(_set_result_unless_cancelled)\n        8    0.000    0.000    0.000    0.000 {built-in method _heapq.heappop}\n\n\n"
+      }
+    },
+    {
+      "name": "cpu_cycle_13",
+      "started_at": "2025-09-22T12:18:09.012363+00:00",
+      "ended_at": "2025-09-22T12:18:09.013845+00:00",
+      "duration_ms": 1.482,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.766,
+      "extra": {
+        "total_calls": 2,
+        "top_functions": [
+          {
+            "function": "load_generator.py:25:_cpu_task",
+            "call_count": 1,
+            "cumulative_time_ms": 1.375,
+            "self_time_ms": 1.375,
+            "time_per_call_ms": 1.375
+          },
+          {
+            "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.033,
+            "self_time_ms": 0.033,
+            "time_per_call_ms": 0.033
+          }
+        ],
+        "profile_print": "         2 function calls in 0.001 seconds\n\n   Ordered by: cumulative time\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.001    0.001    0.001    0.001 load_generator.py:25(_cpu_task)\n        1    0.000    0.000    0.000    0.000 {method 'disable' of '_lsprof.Profiler' objects}\n\n\n"
+      }
+    },
+    {
+      "name": "io_cycle_13",
+      "started_at": "2025-09-22T12:18:09.014050+00:00",
+      "ended_at": "2025-09-22T12:18:09.042697+00:00",
+      "duration_ms": 28.647,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.766,
+      "extra": {
+        "total_calls": 801,
+        "top_functions": [
+          {
+            "function": "base_events.py:1970:_run_once",
+            "call_count": 8,
+            "cumulative_time_ms": 28.474,
+            "self_time_ms": 0.157,
+            "time_per_call_ms": 0.02
+          },
+          {
+            "function": "windows_events.py:444:select",
+            "call_count": 8,
+            "cumulative_time_ms": 27.78,
+            "self_time_ms": 0.012,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "windows_events.py:762:_poll",
+            "call_count": 8,
+            "cumulative_time_ms": 27.768,
+            "self_time_ms": 0.042,
+            "time_per_call_ms": 0.005
+          },
+          {
+            "function": "~:0:<built-in method _overlapped.GetQueuedCompletionStatus>",
+            "call_count": 8,
+            "cumulative_time_ms": 27.713,
+            "self_time_ms": 27.713,
+            "time_per_call_ms": 3.464
+          },
+          {
+            "function": "events.py:87:_run",
+            "call_count": 33,
+            "cumulative_time_ms": 0.449,
+            "self_time_ms": 0.039,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "~:0:<method 'run' of '_contextvars.Context' objects>",
+            "call_count": 33,
+            "cumulative_time_ms": 0.41,
+            "self_time_ms": 0.049,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "load_generator.py:33:_single",
+            "call_count": 16,
+            "cumulative_time_ms": 0.15,
+            "self_time_ms": 0.024,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "tasks.py:703:sleep",
+            "call_count": 16,
+            "cumulative_time_ms": 0.124,
+            "self_time_ms": 0.032,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "load_generator.py:32:_io_task",
+            "call_count": 2,
+            "cumulative_time_ms": 0.104,
+            "self_time_ms": 0.009,
+            "time_per_call_ms": 0.004
+          },
+          {
+            "function": "tasks.py:784:gather",
+            "call_count": 1,
+            "cumulative_time_ms": 0.096,
+            "self_time_ms": 0.017,
+            "time_per_call_ms": 0.017
+          }
+        ],
+        "profile_print": "         801 function calls in 0.029 seconds\n\n   Ordered by: cumulative time\n   List reduced from 66 to 10 due to restriction <10>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        8    0.000    0.000    0.028    0.004 base_events.py:1970(_run_once)\n        8    0.000    0.000    0.028    0.003 windows_events.py:444(select)\n        8    0.000    0.000    0.028    0.003 windows_events.py:762(_poll)\n        8    0.028    0.003    0.028    0.003 {built-in method _overlapped.GetQueuedCompletionStatus}\n       33    0.000    0.000    0.000    0.000 events.py:87(_run)\n       33    0.000    0.000    0.000    0.000 {method 'run' of '_contextvars.Context' objects}\n       16    0.000    0.000    0.000    0.000 load_generator.py:33(_single)\n       16    0.000    0.000    0.000    0.000 tasks.py:703(sleep)\n        2    0.000    0.000    0.000    0.000 load_generator.py:32(_io_task)\n        1    0.000    0.000    0.000    0.000 tasks.py:784(gather)\n\n\n"
+      }
+    },
+    {
+      "name": "cpu_cycle_14",
+      "started_at": "2025-09-22T12:18:09.043475+00:00",
+      "ended_at": "2025-09-22T12:18:09.044737+00:00",
+      "duration_ms": 1.262,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.766,
+      "extra": {
+        "total_calls": 2,
+        "top_functions": [
+          {
+            "function": "load_generator.py:25:_cpu_task",
+            "call_count": 1,
+            "cumulative_time_ms": 1.167,
+            "self_time_ms": 1.167,
+            "time_per_call_ms": 1.167
+          },
+          {
+            "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.036,
+            "self_time_ms": 0.036,
+            "time_per_call_ms": 0.036
+          }
+        ],
+        "profile_print": "         2 function calls in 0.001 seconds\n\n   Ordered by: cumulative time\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.001    0.001    0.001    0.001 load_generator.py:25(_cpu_task)\n        1    0.000    0.000    0.000    0.000 {method 'disable' of '_lsprof.Profiler' objects}\n\n\n"
+      }
+    },
+    {
+      "name": "io_cycle_14",
+      "started_at": "2025-09-22T12:18:09.044934+00:00",
+      "ended_at": "2025-09-22T12:18:09.073904+00:00",
+      "duration_ms": 28.97,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.766,
+      "extra": {
+        "total_calls": 797,
+        "top_functions": [
+          {
+            "function": "base_events.py:1970:_run_once",
+            "call_count": 8,
+            "cumulative_time_ms": 28.823,
+            "self_time_ms": 0.061,
+            "time_per_call_ms": 0.008
+          },
+          {
+            "function": "windows_events.py:444:select",
+            "call_count": 8,
+            "cumulative_time_ms": 28.461,
+            "self_time_ms": 0.006,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "windows_events.py:762:_poll",
+            "call_count": 8,
+            "cumulative_time_ms": 28.456,
+            "self_time_ms": 0.023,
+            "time_per_call_ms": 0.003
+          },
+          {
+            "function": "~:0:<built-in method _overlapped.GetQueuedCompletionStatus>",
+            "call_count": 8,
+            "cumulative_time_ms": 28.426,
+            "self_time_ms": 28.426,
+            "time_per_call_ms": 3.553
+          },
+          {
+            "function": "events.py:87:_run",
+            "call_count": 33,
+            "cumulative_time_ms": 0.264,
+            "self_time_ms": 0.02,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "~:0:<method 'run' of '_contextvars.Context' objects>",
+            "call_count": 33,
+            "cumulative_time_ms": 0.245,
+            "self_time_ms": 0.027,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "load_generator.py:33:_single",
+            "call_count": 16,
+            "cumulative_time_ms": 0.096,
+            "self_time_ms": 0.016,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "load_generator.py:32:_io_task",
+            "call_count": 2,
+            "cumulative_time_ms": 0.087,
+            "self_time_ms": 0.006,
+            "time_per_call_ms": 0.003
+          },
+          {
+            "function": "tasks.py:784:gather",
+            "call_count": 1,
+            "cumulative_time_ms": 0.081,
+            "self_time_ms": 0.014,
+            "time_per_call_ms": 0.014
+          },
+          {
+            "function": "tasks.py:703:sleep",
+            "call_count": 16,
+            "cumulative_time_ms": 0.079,
+            "self_time_ms": 0.02,
+            "time_per_call_ms": 0.001
+          }
+        ],
+        "profile_print": "         797 function calls in 0.029 seconds\n\n   Ordered by: cumulative time\n   List reduced from 66 to 10 due to restriction <10>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        8    0.000    0.000    0.029    0.004 base_events.py:1970(_run_once)\n        8    0.000    0.000    0.028    0.004 windows_events.py:444(select)\n        8    0.000    0.000    0.028    0.004 windows_events.py:762(_poll)\n        8    0.028    0.004    0.028    0.004 {built-in method _overlapped.GetQueuedCompletionStatus}\n       33    0.000    0.000    0.000    0.000 events.py:87(_run)\n       33    0.000    0.000    0.000    0.000 {method 'run' of '_contextvars.Context' objects}\n       16    0.000    0.000    0.000    0.000 load_generator.py:33(_single)\n        2    0.000    0.000    0.000    0.000 load_generator.py:32(_io_task)\n        1    0.000    0.000    0.000    0.000 tasks.py:784(gather)\n       16    0.000    0.000    0.000    0.000 tasks.py:703(sleep)\n\n\n"
+      }
+    },
+    {
+      "name": "cpu_cycle_15",
+      "started_at": "2025-09-22T12:18:09.074611+00:00",
+      "ended_at": "2025-09-22T12:18:09.075733+00:00",
+      "duration_ms": 1.1219999999999999,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.766,
+      "extra": {
+        "total_calls": 2,
+        "top_functions": [
+          {
+            "function": "load_generator.py:25:_cpu_task",
+            "call_count": 1,
+            "cumulative_time_ms": 1.066,
+            "self_time_ms": 1.066,
+            "time_per_call_ms": 1.066
+          },
+          {
+            "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.018,
+            "self_time_ms": 0.018,
+            "time_per_call_ms": 0.018
+          }
+        ],
+        "profile_print": "         2 function calls in 0.001 seconds\n\n   Ordered by: cumulative time\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.001    0.001    0.001    0.001 load_generator.py:25(_cpu_task)\n        1    0.000    0.000    0.000    0.000 {method 'disable' of '_lsprof.Profiler' objects}\n\n\n"
+      }
+    },
+    {
+      "name": "io_cycle_15",
+      "started_at": "2025-09-22T12:18:09.075821+00:00",
+      "ended_at": "2025-09-22T12:18:09.105271+00:00",
+      "duration_ms": 29.45,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.766,
+      "extra": {
+        "total_calls": 799,
+        "top_functions": [
+          {
+            "function": "base_events.py:1970:_run_once",
+            "call_count": 8,
+            "cumulative_time_ms": 29.312,
+            "self_time_ms": 0.079,
+            "time_per_call_ms": 0.01
+          },
+          {
+            "function": "windows_events.py:444:select",
+            "call_count": 8,
+            "cumulative_time_ms": 28.902,
+            "self_time_ms": 0.008,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "windows_events.py:762:_poll",
+            "call_count": 8,
+            "cumulative_time_ms": 28.894,
+            "self_time_ms": 0.028,
+            "time_per_call_ms": 0.004
+          },
+          {
+            "function": "~:0:<built-in method _overlapped.GetQueuedCompletionStatus>",
+            "call_count": 8,
+            "cumulative_time_ms": 28.856,
+            "self_time_ms": 28.856,
+            "time_per_call_ms": 3.607
+          },
+          {
+            "function": "events.py:87:_run",
+            "call_count": 33,
+            "cumulative_time_ms": 0.287,
+            "self_time_ms": 0.023,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "~:0:<method 'run' of '_contextvars.Context' objects>",
+            "call_count": 33,
+            "cumulative_time_ms": 0.263,
+            "self_time_ms": 0.031,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "load_generator.py:33:_single",
+            "call_count": 16,
+            "cumulative_time_ms": 0.096,
+            "self_time_ms": 0.015,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "tasks.py:703:sleep",
+            "call_count": 16,
+            "cumulative_time_ms": 0.08,
+            "self_time_ms": 0.021,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "load_generator.py:32:_io_task",
+            "call_count": 2,
+            "cumulative_time_ms": 0.079,
+            "self_time_ms": 0.005,
+            "time_per_call_ms": 0.003
+          },
+          {
+            "function": "tasks.py:784:gather",
+            "call_count": 1,
+            "cumulative_time_ms": 0.074,
+            "self_time_ms": 0.014,
+            "time_per_call_ms": 0.014
+          }
+        ],
+        "profile_print": "         799 function calls in 0.029 seconds\n\n   Ordered by: cumulative time\n   List reduced from 66 to 10 due to restriction <10>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        8    0.000    0.000    0.029    0.004 base_events.py:1970(_run_once)\n        8    0.000    0.000    0.029    0.004 windows_events.py:444(select)\n        8    0.000    0.000    0.029    0.004 windows_events.py:762(_poll)\n        8    0.029    0.004    0.029    0.004 {built-in method _overlapped.GetQueuedCompletionStatus}\n       33    0.000    0.000    0.000    0.000 events.py:87(_run)\n       33    0.000    0.000    0.000    0.000 {method 'run' of '_contextvars.Context' objects}\n       16    0.000    0.000    0.000    0.000 load_generator.py:33(_single)\n       16    0.000    0.000    0.000    0.000 tasks.py:703(sleep)\n        2    0.000    0.000    0.000    0.000 load_generator.py:32(_io_task)\n        1    0.000    0.000    0.000    0.000 tasks.py:784(gather)\n\n\n"
+      }
+    },
+    {
+      "name": "cpu_cycle_16",
+      "started_at": "2025-09-22T12:18:09.105859+00:00",
+      "ended_at": "2025-09-22T12:18:09.107316+00:00",
+      "duration_ms": 1.4569999999999999,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.766,
+      "extra": {
+        "total_calls": 2,
+        "top_functions": [
+          {
+            "function": "load_generator.py:25:_cpu_task",
+            "call_count": 1,
+            "cumulative_time_ms": 1.385,
+            "self_time_ms": 1.385,
+            "time_per_call_ms": 1.385
+          },
+          {
+            "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.025,
+            "self_time_ms": 0.025,
+            "time_per_call_ms": 0.025
+          }
+        ],
+        "profile_print": "         2 function calls in 0.001 seconds\n\n   Ordered by: cumulative time\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.001    0.001    0.001    0.001 load_generator.py:25(_cpu_task)\n        1    0.000    0.000    0.000    0.000 {method 'disable' of '_lsprof.Profiler' objects}\n\n\n"
+      }
+    },
+    {
+      "name": "io_cycle_16",
+      "started_at": "2025-09-22T12:18:09.107470+00:00",
+      "ended_at": "2025-09-22T12:18:09.136648+00:00",
+      "duration_ms": 29.178,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.766,
+      "extra": {
+        "total_calls": 803,
+        "top_functions": [
+          {
+            "function": "base_events.py:1970:_run_once",
+            "call_count": 8,
+            "cumulative_time_ms": 28.874,
+            "self_time_ms": 0.1,
+            "time_per_call_ms": 0.013
+          },
+          {
+            "function": "windows_events.py:444:select",
+            "call_count": 8,
+            "cumulative_time_ms": 28.264,
+            "self_time_ms": 0.011,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "windows_events.py:762:_poll",
+            "call_count": 8,
+            "cumulative_time_ms": 28.253,
+            "self_time_ms": 0.04,
+            "time_per_call_ms": 0.005
+          },
+          {
+            "function": "~:0:<built-in method _overlapped.GetQueuedCompletionStatus>",
+            "call_count": 8,
+            "cumulative_time_ms": 28.202,
+            "self_time_ms": 28.202,
+            "time_per_call_ms": 3.525
+          },
+          {
+            "function": "events.py:87:_run",
+            "call_count": 33,
+            "cumulative_time_ms": 0.451,
+            "self_time_ms": 0.036,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "~:0:<method 'run' of '_contextvars.Context' objects>",
+            "call_count": 33,
+            "cumulative_time_ms": 0.415,
+            "self_time_ms": 0.047,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "load_generator.py:33:_single",
+            "call_count": 16,
+            "cumulative_time_ms": 0.169,
+            "self_time_ms": 0.026,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "tasks.py:703:sleep",
+            "call_count": 16,
+            "cumulative_time_ms": 0.141,
+            "self_time_ms": 0.032,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "load_generator.py:32:_io_task",
+            "call_count": 2,
+            "cumulative_time_ms": 0.09,
+            "self_time_ms": 0.007,
+            "time_per_call_ms": 0.004
+          },
+          {
+            "function": "tasks.py:784:gather",
+            "call_count": 1,
+            "cumulative_time_ms": 0.082,
+            "self_time_ms": 0.015,
+            "time_per_call_ms": 0.015
+          }
+        ],
+        "profile_print": "         803 function calls in 0.029 seconds\n\n   Ordered by: cumulative time\n   List reduced from 66 to 10 due to restriction <10>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        8    0.000    0.000    0.029    0.004 base_events.py:1970(_run_once)\n        8    0.000    0.000    0.028    0.004 windows_events.py:444(select)\n        8    0.000    0.000    0.028    0.004 windows_events.py:762(_poll)\n        8    0.028    0.004    0.028    0.004 {built-in method _overlapped.GetQueuedCompletionStatus}\n       33    0.000    0.000    0.000    0.000 events.py:87(_run)\n       33    0.000    0.000    0.000    0.000 {method 'run' of '_contextvars.Context' objects}\n       16    0.000    0.000    0.000    0.000 load_generator.py:33(_single)\n       16    0.000    0.000    0.000    0.000 tasks.py:703(sleep)\n        2    0.000    0.000    0.000    0.000 load_generator.py:32(_io_task)\n        1    0.000    0.000    0.000    0.000 tasks.py:784(gather)\n\n\n"
+      }
+    },
+    {
+      "name": "cpu_cycle_17",
+      "started_at": "2025-09-22T12:18:09.137964+00:00",
+      "ended_at": "2025-09-22T12:18:09.139429+00:00",
+      "duration_ms": 1.4649999999999999,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.766,
+      "extra": {
+        "total_calls": 2,
+        "top_functions": [
+          {
+            "function": "load_generator.py:25:_cpu_task",
+            "call_count": 1,
+            "cumulative_time_ms": 1.374,
+            "self_time_ms": 1.374,
+            "time_per_call_ms": 1.374
+          },
+          {
+            "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.024,
+            "self_time_ms": 0.024,
+            "time_per_call_ms": 0.024
+          }
+        ],
+        "profile_print": "         2 function calls in 0.001 seconds\n\n   Ordered by: cumulative time\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.001    0.001    0.001    0.001 load_generator.py:25(_cpu_task)\n        1    0.000    0.000    0.000    0.000 {method 'disable' of '_lsprof.Profiler' objects}\n\n\n"
+      }
+    },
+    {
+      "name": "io_cycle_17",
+      "started_at": "2025-09-22T12:18:09.139581+00:00",
+      "ended_at": "2025-09-22T12:18:09.167717+00:00",
+      "duration_ms": 28.136000000000003,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.766,
+      "extra": {
+        "total_calls": 805,
+        "top_functions": [
+          {
+            "function": "base_events.py:1970:_run_once",
+            "call_count": 8,
+            "cumulative_time_ms": 27.968,
+            "self_time_ms": 0.178,
+            "time_per_call_ms": 0.022
+          },
+          {
+            "function": "windows_events.py:444:select",
+            "call_count": 8,
+            "cumulative_time_ms": 27.363,
+            "self_time_ms": 0.013,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "windows_events.py:762:_poll",
+            "call_count": 8,
+            "cumulative_time_ms": 27.35,
+            "self_time_ms": 0.062,
+            "time_per_call_ms": 0.008
+          },
+          {
+            "function": "~:0:<built-in method _overlapped.GetQueuedCompletionStatus>",
+            "call_count": 8,
+            "cumulative_time_ms": 27.27,
+            "self_time_ms": 27.27,
+            "time_per_call_ms": 3.409
+          },
+          {
+            "function": "events.py:87:_run",
+            "call_count": 33,
+            "cumulative_time_ms": 0.374,
+            "self_time_ms": 0.033,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "~:0:<method 'run' of '_contextvars.Context' objects>",
+            "call_count": 33,
+            "cumulative_time_ms": 0.341,
+            "self_time_ms": 0.046,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "load_generator.py:33:_single",
+            "call_count": 16,
+            "cumulative_time_ms": 0.122,
+            "self_time_ms": 0.023,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "load_generator.py:32:_io_task",
+            "call_count": 2,
+            "cumulative_time_ms": 0.105,
+            "self_time_ms": 0.008,
+            "time_per_call_ms": 0.004
+          },
+          {
+            "function": "tasks.py:703:sleep",
+            "call_count": 16,
+            "cumulative_time_ms": 0.098,
+            "self_time_ms": 0.027,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "tasks.py:784:gather",
+            "call_count": 1,
+            "cumulative_time_ms": 0.097,
+            "self_time_ms": 0.016,
+            "time_per_call_ms": 0.016
+          }
+        ],
+        "profile_print": "         805 function calls in 0.028 seconds\n\n   Ordered by: cumulative time\n   List reduced from 66 to 10 due to restriction <10>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        8    0.000    0.000    0.028    0.003 base_events.py:1970(_run_once)\n        8    0.000    0.000    0.027    0.003 windows_events.py:444(select)\n        8    0.000    0.000    0.027    0.003 windows_events.py:762(_poll)\n        8    0.027    0.003    0.027    0.003 {built-in method _overlapped.GetQueuedCompletionStatus}\n       33    0.000    0.000    0.000    0.000 events.py:87(_run)\n       33    0.000    0.000    0.000    0.000 {method 'run' of '_contextvars.Context' objects}\n       16    0.000    0.000    0.000    0.000 load_generator.py:33(_single)\n        2    0.000    0.000    0.000    0.000 load_generator.py:32(_io_task)\n       16    0.000    0.000    0.000    0.000 tasks.py:703(sleep)\n        1    0.000    0.000    0.000    0.000 tasks.py:784(gather)\n\n\n"
+      }
+    },
+    {
+      "name": "cpu_cycle_18",
+      "started_at": "2025-09-22T12:18:09.168479+00:00",
+      "ended_at": "2025-09-22T12:18:09.169669+00:00",
+      "duration_ms": 1.1900000000000002,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.766,
+      "extra": {
+        "total_calls": 2,
+        "top_functions": [
+          {
+            "function": "load_generator.py:25:_cpu_task",
+            "call_count": 1,
+            "cumulative_time_ms": 1.131,
+            "self_time_ms": 1.131,
+            "time_per_call_ms": 1.131
+          },
+          {
+            "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.018,
+            "self_time_ms": 0.018,
+            "time_per_call_ms": 0.018
+          }
+        ],
+        "profile_print": "         2 function calls in 0.001 seconds\n\n   Ordered by: cumulative time\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.001    0.001    0.001    0.001 load_generator.py:25(_cpu_task)\n        1    0.000    0.000    0.000    0.000 {method 'disable' of '_lsprof.Profiler' objects}\n\n\n"
+      }
+    },
+    {
+      "name": "io_cycle_18",
+      "started_at": "2025-09-22T12:18:09.169747+00:00",
+      "ended_at": "2025-09-22T12:18:09.200085+00:00",
+      "duration_ms": 30.338,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.766,
+      "extra": {
+        "total_calls": 799,
+        "top_functions": [
+          {
+            "function": "base_events.py:1970:_run_once",
+            "call_count": 8,
+            "cumulative_time_ms": 30.208,
+            "self_time_ms": 0.135,
+            "time_per_call_ms": 0.017
+          },
+          {
+            "function": "windows_events.py:444:select",
+            "call_count": 8,
+            "cumulative_time_ms": 29.336,
+            "self_time_ms": 0.012,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "windows_events.py:762:_poll",
+            "call_count": 8,
+            "cumulative_time_ms": 29.324,
+            "self_time_ms": 0.046,
+            "time_per_call_ms": 0.006
+          },
+          {
+            "function": "~:0:<built-in method _overlapped.GetQueuedCompletionStatus>",
+            "call_count": 8,
+            "cumulative_time_ms": 29.264,
+            "self_time_ms": 29.264,
+            "time_per_call_ms": 3.658
+          },
+          {
+            "function": "events.py:87:_run",
+            "call_count": 33,
+            "cumulative_time_ms": 0.525,
+            "self_time_ms": 0.047,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "~:0:<method 'run' of '_contextvars.Context' objects>",
+            "call_count": 33,
+            "cumulative_time_ms": 0.479,
+            "self_time_ms": 0.107,
+            "time_per_call_ms": 0.003
+          },
+          {
+            "function": "~:0:<built-in method _heapq.heappop>",
+            "call_count": 8,
+            "cumulative_time_ms": 0.169,
+            "self_time_ms": 0.153,
+            "time_per_call_ms": 0.019
+          },
+          {
+            "function": "load_generator.py:33:_single",
+            "call_count": 16,
+            "cumulative_time_ms": 0.145,
+            "self_time_ms": 0.027,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "tasks.py:703:sleep",
+            "call_count": 16,
+            "cumulative_time_ms": 0.117,
+            "self_time_ms": 0.036,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "futures.py:310:_set_result_unless_cancelled",
+            "call_count": 8,
+            "cumulative_time_ms": 0.095,
+            "self_time_ms": 0.013,
+            "time_per_call_ms": 0.002
+          }
+        ],
+        "profile_print": "         799 function calls in 0.030 seconds\n\n   Ordered by: cumulative time\n   List reduced from 66 to 10 due to restriction <10>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        8    0.000    0.000    0.030    0.004 base_events.py:1970(_run_once)\n        8    0.000    0.000    0.029    0.004 windows_events.py:444(select)\n        8    0.000    0.000    0.029    0.004 windows_events.py:762(_poll)\n        8    0.029    0.004    0.029    0.004 {built-in method _overlapped.GetQueuedCompletionStatus}\n       33    0.000    0.000    0.001    0.000 events.py:87(_run)\n       33    0.000    0.000    0.000    0.000 {method 'run' of '_contextvars.Context' objects}\n        8    0.000    0.000    0.000    0.000 {built-in method _heapq.heappop}\n       16    0.000    0.000    0.000    0.000 load_generator.py:33(_single)\n       16    0.000    0.000    0.000    0.000 tasks.py:703(sleep)\n        8    0.000    0.000    0.000    0.000 futures.py:310(_set_result_unless_cancelled)\n\n\n"
+      }
+    },
+    {
+      "name": "cpu_cycle_19",
+      "started_at": "2025-09-22T12:18:09.200819+00:00",
+      "ended_at": "2025-09-22T12:18:09.202077+00:00",
+      "duration_ms": 1.258,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.766,
+      "extra": {
+        "total_calls": 2,
+        "top_functions": [
+          {
+            "function": "load_generator.py:25:_cpu_task",
+            "call_count": 1,
+            "cumulative_time_ms": 1.175,
+            "self_time_ms": 1.175,
+            "time_per_call_ms": 1.175
+          },
+          {
+            "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.028,
+            "self_time_ms": 0.028,
+            "time_per_call_ms": 0.028
+          }
+        ],
+        "profile_print": "         2 function calls in 0.001 seconds\n\n   Ordered by: cumulative time\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.001    0.001    0.001    0.001 load_generator.py:25(_cpu_task)\n        1    0.000    0.000    0.000    0.000 {method 'disable' of '_lsprof.Profiler' objects}\n\n\n"
+      }
+    },
+    {
+      "name": "io_cycle_19",
+      "started_at": "2025-09-22T12:18:09.202202+00:00",
+      "ended_at": "2025-09-22T12:18:09.231089+00:00",
+      "duration_ms": 28.887,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.766,
+      "extra": {
+        "total_calls": 823,
+        "top_functions": [
+          {
+            "function": "base_events.py:1970:_run_once",
+            "call_count": 10,
+            "cumulative_time_ms": 28.742,
+            "self_time_ms": 0.08,
+            "time_per_call_ms": 0.008
+          },
+          {
+            "function": "windows_events.py:444:select",
+            "call_count": 10,
+            "cumulative_time_ms": 28.318,
+            "self_time_ms": 0.01,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "windows_events.py:762:_poll",
+            "call_count": 10,
+            "cumulative_time_ms": 28.308,
+            "self_time_ms": 0.029,
+            "time_per_call_ms": 0.003
+          },
+          {
+            "function": "~:0:<built-in method _overlapped.GetQueuedCompletionStatus>",
+            "call_count": 10,
+            "cumulative_time_ms": 28.271,
+            "self_time_ms": 28.271,
+            "time_per_call_ms": 2.827
+          },
+          {
+            "function": "events.py:87:_run",
+            "call_count": 33,
+            "cumulative_time_ms": 0.297,
+            "self_time_ms": 0.028,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "~:0:<method 'run' of '_contextvars.Context' objects>",
+            "call_count": 33,
+            "cumulative_time_ms": 0.27,
+            "self_time_ms": 0.03,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "load_generator.py:33:_single",
+            "call_count": 16,
+            "cumulative_time_ms": 0.107,
+            "self_time_ms": 0.016,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "tasks.py:703:sleep",
+            "call_count": 16,
+            "cumulative_time_ms": 0.09,
+            "self_time_ms": 0.023,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "load_generator.py:32:_io_task",
+            "call_count": 2,
+            "cumulative_time_ms": 0.087,
+            "self_time_ms": 0.006,
+            "time_per_call_ms": 0.003
+          },
+          {
+            "function": "tasks.py:784:gather",
+            "call_count": 1,
+            "cumulative_time_ms": 0.081,
+            "self_time_ms": 0.014,
+            "time_per_call_ms": 0.014
+          }
+        ],
+        "profile_print": "         823 function calls in 0.029 seconds\n\n   Ordered by: cumulative time\n   List reduced from 66 to 10 due to restriction <10>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n       10    0.000    0.000    0.029    0.003 base_events.py:1970(_run_once)\n       10    0.000    0.000    0.028    0.003 windows_events.py:444(select)\n       10    0.000    0.000    0.028    0.003 windows_events.py:762(_poll)\n       10    0.028    0.003    0.028    0.003 {built-in method _overlapped.GetQueuedCompletionStatus}\n       33    0.000    0.000    0.000    0.000 events.py:87(_run)\n       33    0.000    0.000    0.000    0.000 {method 'run' of '_contextvars.Context' objects}\n       16    0.000    0.000    0.000    0.000 load_generator.py:33(_single)\n       16    0.000    0.000    0.000    0.000 tasks.py:703(sleep)\n        2    0.000    0.000    0.000    0.000 load_generator.py:32(_io_task)\n        1    0.000    0.000    0.000    0.000 tasks.py:784(gather)\n\n\n"
+      }
+    },
+    {
+      "name": "cpu_cycle_20",
+      "started_at": "2025-09-22T12:18:09.231706+00:00",
+      "ended_at": "2025-09-22T12:18:09.233256+00:00",
+      "duration_ms": 1.55,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.77,
+      "extra": {
+        "total_calls": 2,
+        "top_functions": [
+          {
+            "function": "load_generator.py:25:_cpu_task",
+            "call_count": 1,
+            "cumulative_time_ms": 1.438,
+            "self_time_ms": 1.438,
+            "time_per_call_ms": 1.438
+          },
+          {
+            "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.023,
+            "self_time_ms": 0.023,
+            "time_per_call_ms": 0.023
+          }
+        ],
+        "profile_print": "         2 function calls in 0.001 seconds\n\n   Ordered by: cumulative time\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.001    0.001    0.001    0.001 load_generator.py:25(_cpu_task)\n        1    0.000    0.000    0.000    0.000 {method 'disable' of '_lsprof.Profiler' objects}\n\n\n"
+      }
+    },
+    {
+      "name": "io_cycle_20",
+      "started_at": "2025-09-22T12:18:09.233395+00:00",
+      "ended_at": "2025-09-22T12:18:09.263022+00:00",
+      "duration_ms": 29.627,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.77,
+      "extra": {
+        "total_calls": 801,
+        "top_functions": [
+          {
+            "function": "base_events.py:1970:_run_once",
+            "call_count": 8,
+            "cumulative_time_ms": 29.477,
+            "self_time_ms": 0.187,
+            "time_per_call_ms": 0.023
+          },
+          {
+            "function": "windows_events.py:444:select",
+            "call_count": 8,
+            "cumulative_time_ms": 28.608,
+            "self_time_ms": 0.013,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "windows_events.py:762:_poll",
+            "call_count": 8,
+            "cumulative_time_ms": 28.595,
+            "self_time_ms": 0.045,
+            "time_per_call_ms": 0.006
+          },
+          {
+            "function": "~:0:<built-in method _overlapped.GetQueuedCompletionStatus>",
+            "call_count": 8,
+            "cumulative_time_ms": 28.538,
+            "self_time_ms": 28.538,
+            "time_per_call_ms": 3.567
+          },
+          {
+            "function": "events.py:87:_run",
+            "call_count": 33,
+            "cumulative_time_ms": 0.585,
+            "self_time_ms": 0.045,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "~:0:<method 'run' of '_contextvars.Context' objects>",
+            "call_count": 33,
+            "cumulative_time_ms": 0.54,
+            "self_time_ms": 0.067,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "load_generator.py:33:_single",
+            "call_count": 16,
+            "cumulative_time_ms": 0.21,
+            "self_time_ms": 0.032,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "tasks.py:703:sleep",
+            "call_count": 16,
+            "cumulative_time_ms": 0.177,
+            "self_time_ms": 0.038,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "base_events.py:823:call_soon",
+            "call_count": 25,
+            "cumulative_time_ms": 0.103,
+            "self_time_ms": 0.026,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "events.py:157:cancel",
+            "call_count": 8,
+            "cumulative_time_ms": 0.092,
+            "self_time_ms": 0.074,
+            "time_per_call_ms": 0.009
+          }
+        ],
+        "profile_print": "         801 function calls in 0.030 seconds\n\n   Ordered by: cumulative time\n   List reduced from 66 to 10 due to restriction <10>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        8    0.000    0.000    0.029    0.004 base_events.py:1970(_run_once)\n        8    0.000    0.000    0.029    0.004 windows_events.py:444(select)\n        8    0.000    0.000    0.029    0.004 windows_events.py:762(_poll)\n        8    0.029    0.004    0.029    0.004 {built-in method _overlapped.GetQueuedCompletionStatus}\n       33    0.000    0.000    0.001    0.000 events.py:87(_run)\n       33    0.000    0.000    0.001    0.000 {method 'run' of '_contextvars.Context' objects}\n       16    0.000    0.000    0.000    0.000 load_generator.py:33(_single)\n       16    0.000    0.000    0.000    0.000 tasks.py:703(sleep)\n       25    0.000    0.000    0.000    0.000 base_events.py:823(call_soon)\n        8    0.000    0.000    0.000    0.000 events.py:157(cancel)\n\n\n"
+      }
+    },
+    {
+      "name": "cpu_cycle_21",
+      "started_at": "2025-09-22T12:18:09.263735+00:00",
+      "ended_at": "2025-09-22T12:18:09.264957+00:00",
+      "duration_ms": 1.222,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.77,
+      "extra": {
+        "total_calls": 2,
+        "top_functions": [
+          {
+            "function": "load_generator.py:25:_cpu_task",
+            "call_count": 1,
+            "cumulative_time_ms": 1.161,
+            "self_time_ms": 1.161,
+            "time_per_call_ms": 1.161
+          },
+          {
+            "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.02,
+            "self_time_ms": 0.02,
+            "time_per_call_ms": 0.02
+          }
+        ],
+        "profile_print": "         2 function calls in 0.001 seconds\n\n   Ordered by: cumulative time\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.001    0.001    0.001    0.001 load_generator.py:25(_cpu_task)\n        1    0.000    0.000    0.000    0.000 {method 'disable' of '_lsprof.Profiler' objects}\n\n\n"
+      }
+    },
+    {
+      "name": "io_cycle_21",
+      "started_at": "2025-09-22T12:18:09.265211+00:00",
+      "ended_at": "2025-09-22T12:18:09.295103+00:00",
+      "duration_ms": 29.892,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.77,
+      "extra": {
+        "total_calls": 807,
+        "top_functions": [
+          {
+            "function": "base_events.py:1970:_run_once",
+            "call_count": 8,
+            "cumulative_time_ms": 29.678,
+            "self_time_ms": 0.13,
+            "time_per_call_ms": 0.016
+          },
+          {
+            "function": "windows_events.py:444:select",
+            "call_count": 8,
+            "cumulative_time_ms": 28.936,
+            "self_time_ms": 0.013,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "windows_events.py:762:_poll",
+            "call_count": 8,
+            "cumulative_time_ms": 28.923,
+            "self_time_ms": 0.048,
+            "time_per_call_ms": 0.006
+          },
+          {
+            "function": "~:0:<built-in method _overlapped.GetQueuedCompletionStatus>",
+            "call_count": 8,
+            "cumulative_time_ms": 28.858,
+            "self_time_ms": 28.858,
+            "time_per_call_ms": 3.607
+          },
+          {
+            "function": "events.py:87:_run",
+            "call_count": 33,
+            "cumulative_time_ms": 0.492,
+            "self_time_ms": 0.043,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "~:0:<method 'run' of '_contextvars.Context' objects>",
+            "call_count": 33,
+            "cumulative_time_ms": 0.449,
+            "self_time_ms": 0.054,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "load_generator.py:33:_single",
+            "call_count": 16,
+            "cumulative_time_ms": 0.145,
+            "self_time_ms": 0.026,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "tasks.py:703:sleep",
+            "call_count": 16,
+            "cumulative_time_ms": 0.118,
+            "self_time_ms": 0.031,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "load_generator.py:32:_io_task",
+            "call_count": 2,
+            "cumulative_time_ms": 0.1,
+            "self_time_ms": 0.008,
+            "time_per_call_ms": 0.004
+          },
+          {
+            "function": "base_events.py:823:call_soon",
+            "call_count": 25,
+            "cumulative_time_ms": 0.097,
+            "self_time_ms": 0.023,
+            "time_per_call_ms": 0.001
+          }
+        ],
+        "profile_print": "         807 function calls in 0.030 seconds\n\n   Ordered by: cumulative time\n   List reduced from 66 to 10 due to restriction <10>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        8    0.000    0.000    0.030    0.004 base_events.py:1970(_run_once)\n        8    0.000    0.000    0.029    0.004 windows_events.py:444(select)\n        8    0.000    0.000    0.029    0.004 windows_events.py:762(_poll)\n        8    0.029    0.004    0.029    0.004 {built-in method _overlapped.GetQueuedCompletionStatus}\n       33    0.000    0.000    0.000    0.000 events.py:87(_run)\n       33    0.000    0.000    0.000    0.000 {method 'run' of '_contextvars.Context' objects}\n       16    0.000    0.000    0.000    0.000 load_generator.py:33(_single)\n       16    0.000    0.000    0.000    0.000 tasks.py:703(sleep)\n        2    0.000    0.000    0.000    0.000 load_generator.py:32(_io_task)\n       25    0.000    0.000    0.000    0.000 base_events.py:823(call_soon)\n\n\n"
+      }
+    },
+    {
+      "name": "cpu_cycle_22",
+      "started_at": "2025-09-22T12:18:09.295875+00:00",
+      "ended_at": "2025-09-22T12:18:09.297194+00:00",
+      "duration_ms": 1.3190000000000002,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.773,
+      "extra": {
+        "total_calls": 2,
+        "top_functions": [
+          {
+            "function": "load_generator.py:25:_cpu_task",
+            "call_count": 1,
+            "cumulative_time_ms": 1.208,
+            "self_time_ms": 1.208,
+            "time_per_call_ms": 1.208
+          },
+          {
+            "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.042,
+            "self_time_ms": 0.042,
+            "time_per_call_ms": 0.042
+          }
+        ],
+        "profile_print": "         2 function calls in 0.001 seconds\n\n   Ordered by: cumulative time\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.001    0.001    0.001    0.001 load_generator.py:25(_cpu_task)\n        1    0.000    0.000    0.000    0.000 {method 'disable' of '_lsprof.Profiler' objects}\n\n\n"
+      }
+    },
+    {
+      "name": "io_cycle_22",
+      "started_at": "2025-09-22T12:18:09.297412+00:00",
+      "ended_at": "2025-09-22T12:18:09.326554+00:00",
+      "duration_ms": 29.142000000000003,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.773,
+      "extra": {
+        "total_calls": 834,
+        "top_functions": [
+          {
+            "function": "base_events.py:1970:_run_once",
+            "call_count": 11,
+            "cumulative_time_ms": 28.994,
+            "self_time_ms": 0.12,
+            "time_per_call_ms": 0.011
+          },
+          {
+            "function": "windows_events.py:444:select",
+            "call_count": 11,
+            "cumulative_time_ms": 28.347,
+            "self_time_ms": 0.015,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "windows_events.py:762:_poll",
+            "call_count": 11,
+            "cumulative_time_ms": 28.332,
+            "self_time_ms": 0.042,
+            "time_per_call_ms": 0.004
+          },
+          {
+            "function": "~:0:<built-in method _overlapped.GetQueuedCompletionStatus>",
+            "call_count": 11,
+            "cumulative_time_ms": 28.276,
+            "self_time_ms": 28.276,
+            "time_per_call_ms": 2.571
+          },
+          {
+            "function": "events.py:87:_run",
+            "call_count": 33,
+            "cumulative_time_ms": 0.456,
+            "self_time_ms": 0.037,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "~:0:<method 'run' of '_contextvars.Context' objects>",
+            "call_count": 33,
+            "cumulative_time_ms": 0.419,
+            "self_time_ms": 0.048,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "load_generator.py:33:_single",
+            "call_count": 16,
+            "cumulative_time_ms": 0.128,
+            "self_time_ms": 0.022,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "tasks.py:703:sleep",
+            "call_count": 16,
+            "cumulative_time_ms": 0.105,
+            "self_time_ms": 0.027,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "base_events.py:823:call_soon",
+            "call_count": 25,
+            "cumulative_time_ms": 0.097,
+            "self_time_ms": 0.024,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "load_generator.py:32:_io_task",
+            "call_count": 2,
+            "cumulative_time_ms": 0.087,
+            "self_time_ms": 0.008,
+            "time_per_call_ms": 0.004
+          }
+        ],
+        "profile_print": "         834 function calls in 0.029 seconds\n\n   Ordered by: cumulative time\n   List reduced from 66 to 10 due to restriction <10>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n       11    0.000    0.000    0.029    0.003 base_events.py:1970(_run_once)\n       11    0.000    0.000    0.028    0.003 windows_events.py:444(select)\n       11    0.000    0.000    0.028    0.003 windows_events.py:762(_poll)\n       11    0.028    0.003    0.028    0.003 {built-in method _overlapped.GetQueuedCompletionStatus}\n       33    0.000    0.000    0.000    0.000 events.py:87(_run)\n       33    0.000    0.000    0.000    0.000 {method 'run' of '_contextvars.Context' objects}\n       16    0.000    0.000    0.000    0.000 load_generator.py:33(_single)\n       16    0.000    0.000    0.000    0.000 tasks.py:703(sleep)\n       25    0.000    0.000    0.000    0.000 base_events.py:823(call_soon)\n        2    0.000    0.000    0.000    0.000 load_generator.py:32(_io_task)\n\n\n"
+      }
+    },
+    {
+      "name": "cpu_cycle_23",
+      "started_at": "2025-09-22T12:18:09.327351+00:00",
+      "ended_at": "2025-09-22T12:18:09.328757+00:00",
+      "duration_ms": 1.406,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.773,
+      "extra": {
+        "total_calls": 2,
+        "top_functions": [
+          {
+            "function": "load_generator.py:25:_cpu_task",
+            "call_count": 1,
+            "cumulative_time_ms": 1.283,
+            "self_time_ms": 1.283,
+            "time_per_call_ms": 1.283
+          },
+          {
+            "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.021,
+            "self_time_ms": 0.021,
+            "time_per_call_ms": 0.021
+          }
+        ],
+        "profile_print": "         2 function calls in 0.001 seconds\n\n   Ordered by: cumulative time\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.001    0.001    0.001    0.001 load_generator.py:25(_cpu_task)\n        1    0.000    0.000    0.000    0.000 {method 'disable' of '_lsprof.Profiler' objects}\n\n\n"
+      }
+    },
+    {
+      "name": "io_cycle_23",
+      "started_at": "2025-09-22T12:18:09.328857+00:00",
+      "ended_at": "2025-09-22T12:18:09.358302+00:00",
+      "duration_ms": 29.445,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.773,
+      "extra": {
+        "total_calls": 801,
+        "top_functions": [
+          {
+            "function": "base_events.py:1970:_run_once",
+            "call_count": 8,
+            "cumulative_time_ms": 29.317,
+            "self_time_ms": 0.132,
+            "time_per_call_ms": 0.016
+          },
+          {
+            "function": "windows_events.py:444:select",
+            "call_count": 8,
+            "cumulative_time_ms": 28.642,
+            "self_time_ms": 0.016,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "windows_events.py:762:_poll",
+            "call_count": 8,
+            "cumulative_time_ms": 28.626,
+            "self_time_ms": 0.049,
+            "time_per_call_ms": 0.006
+          },
+          {
+            "function": "~:0:<built-in method _overlapped.GetQueuedCompletionStatus>",
+            "call_count": 8,
+            "cumulative_time_ms": 28.562,
+            "self_time_ms": 28.562,
+            "time_per_call_ms": 3.57
+          },
+          {
+            "function": "events.py:87:_run",
+            "call_count": 33,
+            "cumulative_time_ms": 0.466,
+            "self_time_ms": 0.044,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "~:0:<method 'run' of '_contextvars.Context' objects>",
+            "call_count": 33,
+            "cumulative_time_ms": 0.422,
+            "self_time_ms": 0.097,
+            "time_per_call_ms": 0.003
+          },
+          {
+            "function": "load_generator.py:33:_single",
+            "call_count": 16,
+            "cumulative_time_ms": 0.117,
+            "self_time_ms": 0.022,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "futures.py:310:_set_result_unless_cancelled",
+            "call_count": 8,
+            "cumulative_time_ms": 0.096,
+            "self_time_ms": 0.02,
+            "time_per_call_ms": 0.003
+          },
+          {
+            "function": "tasks.py:703:sleep",
+            "call_count": 16,
+            "cumulative_time_ms": 0.095,
+            "self_time_ms": 0.027,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "base_events.py:823:call_soon",
+            "call_count": 25,
+            "cumulative_time_ms": 0.078,
+            "self_time_ms": 0.02,
+            "time_per_call_ms": 0.001
+          }
+        ],
+        "profile_print": "         801 function calls in 0.029 seconds\n\n   Ordered by: cumulative time\n   List reduced from 66 to 10 due to restriction <10>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        8    0.000    0.000    0.029    0.004 base_events.py:1970(_run_once)\n        8    0.000    0.000    0.029    0.004 windows_events.py:444(select)\n        8    0.000    0.000    0.029    0.004 windows_events.py:762(_poll)\n        8    0.029    0.004    0.029    0.004 {built-in method _overlapped.GetQueuedCompletionStatus}\n       33    0.000    0.000    0.000    0.000 events.py:87(_run)\n       33    0.000    0.000    0.000    0.000 {method 'run' of '_contextvars.Context' objects}\n       16    0.000    0.000    0.000    0.000 load_generator.py:33(_single)\n        8    0.000    0.000    0.000    0.000 futures.py:310(_set_result_unless_cancelled)\n       16    0.000    0.000    0.000    0.000 tasks.py:703(sleep)\n       25    0.000    0.000    0.000    0.000 base_events.py:823(call_soon)\n\n\n"
+      }
+    },
+    {
+      "name": "cpu_cycle_24",
+      "started_at": "2025-09-22T12:18:09.359035+00:00",
+      "ended_at": "2025-09-22T12:18:09.360188+00:00",
+      "duration_ms": 1.153,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.793,
+      "extra": {
+        "total_calls": 2,
+        "top_functions": [
+          {
+            "function": "load_generator.py:25:_cpu_task",
+            "call_count": 1,
+            "cumulative_time_ms": 1.098,
+            "self_time_ms": 1.098,
+            "time_per_call_ms": 1.098
+          },
+          {
+            "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.018,
+            "self_time_ms": 0.018,
+            "time_per_call_ms": 0.018
+          }
+        ],
+        "profile_print": "         2 function calls in 0.001 seconds\n\n   Ordered by: cumulative time\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.001    0.001    0.001    0.001 load_generator.py:25(_cpu_task)\n        1    0.000    0.000    0.000    0.000 {method 'disable' of '_lsprof.Profiler' objects}\n\n\n"
+      }
+    },
+    {
+      "name": "io_cycle_24",
+      "started_at": "2025-09-22T12:18:09.360257+00:00",
+      "ended_at": "2025-09-22T12:18:09.390219+00:00",
+      "duration_ms": 29.962,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.793,
+      "extra": {
+        "total_calls": 809,
+        "top_functions": [
+          {
+            "function": "base_events.py:1970:_run_once",
+            "call_count": 8,
+            "cumulative_time_ms": 29.805,
+            "self_time_ms": 0.091,
+            "time_per_call_ms": 0.011
+          },
+          {
+            "function": "windows_events.py:444:select",
+            "call_count": 8,
+            "cumulative_time_ms": 29.282,
+            "self_time_ms": 0.01,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "windows_events.py:762:_poll",
+            "call_count": 8,
+            "cumulative_time_ms": 29.272,
+            "self_time_ms": 0.035,
+            "time_per_call_ms": 0.004
+          },
+          {
+            "function": "~:0:<built-in method _overlapped.GetQueuedCompletionStatus>",
+            "call_count": 8,
+            "cumulative_time_ms": 29.225,
+            "self_time_ms": 29.225,
+            "time_per_call_ms": 3.653
+          },
+          {
+            "function": "events.py:87:_run",
+            "call_count": 33,
+            "cumulative_time_ms": 0.376,
+            "self_time_ms": 0.031,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "~:0:<method 'run' of '_contextvars.Context' objects>",
+            "call_count": 33,
+            "cumulative_time_ms": 0.345,
+            "self_time_ms": 0.041,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "load_generator.py:33:_single",
+            "call_count": 16,
+            "cumulative_time_ms": 0.127,
+            "self_time_ms": 0.021,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "tasks.py:703:sleep",
+            "call_count": 16,
+            "cumulative_time_ms": 0.106,
+            "self_time_ms": 0.027,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "load_generator.py:32:_io_task",
+            "call_count": 2,
+            "cumulative_time_ms": 0.101,
+            "self_time_ms": 0.008,
+            "time_per_call_ms": 0.004
+          },
+          {
+            "function": "tasks.py:784:gather",
+            "call_count": 1,
+            "cumulative_time_ms": 0.093,
+            "self_time_ms": 0.015,
+            "time_per_call_ms": 0.015
+          }
+        ],
+        "profile_print": "         809 function calls in 0.030 seconds\n\n   Ordered by: cumulative time\n   List reduced from 66 to 10 due to restriction <10>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        8    0.000    0.000    0.030    0.004 base_events.py:1970(_run_once)\n        8    0.000    0.000    0.029    0.004 windows_events.py:444(select)\n        8    0.000    0.000    0.029    0.004 windows_events.py:762(_poll)\n        8    0.029    0.004    0.029    0.004 {built-in method _overlapped.GetQueuedCompletionStatus}\n       33    0.000    0.000    0.000    0.000 events.py:87(_run)\n       33    0.000    0.000    0.000    0.000 {method 'run' of '_contextvars.Context' objects}\n       16    0.000    0.000    0.000    0.000 load_generator.py:33(_single)\n       16    0.000    0.000    0.000    0.000 tasks.py:703(sleep)\n        2    0.000    0.000    0.000    0.000 load_generator.py:32(_io_task)\n        1    0.000    0.000    0.000    0.000 tasks.py:784(gather)\n\n\n"
+      }
+    },
+    {
+      "name": "cpu_cycle_25",
+      "started_at": "2025-09-22T12:18:09.391401+00:00",
+      "ended_at": "2025-09-22T12:18:09.392810+00:00",
+      "duration_ms": 1.409,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.797,
+      "extra": {
+        "total_calls": 2,
+        "top_functions": [
+          {
+            "function": "load_generator.py:25:_cpu_task",
+            "call_count": 1,
+            "cumulative_time_ms": 1.307,
+            "self_time_ms": 1.307,
+            "time_per_call_ms": 1.307
+          },
+          {
+            "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.026,
+            "self_time_ms": 0.026,
+            "time_per_call_ms": 0.026
+          }
+        ],
+        "profile_print": "         2 function calls in 0.001 seconds\n\n   Ordered by: cumulative time\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.001    0.001    0.001    0.001 load_generator.py:25(_cpu_task)\n        1    0.000    0.000    0.000    0.000 {method 'disable' of '_lsprof.Profiler' objects}\n\n\n"
+      }
+    },
+    {
+      "name": "io_cycle_25",
+      "started_at": "2025-09-22T12:18:09.392949+00:00",
+      "ended_at": "2025-09-22T12:18:09.421637+00:00",
+      "duration_ms": 28.688000000000002,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.797,
+      "extra": {
+        "total_calls": 809,
+        "top_functions": [
+          {
+            "function": "base_events.py:1970:_run_once",
+            "call_count": 8,
+            "cumulative_time_ms": 28.534,
+            "self_time_ms": 0.068,
+            "time_per_call_ms": 0.009
+          },
+          {
+            "function": "windows_events.py:444:select",
+            "call_count": 8,
+            "cumulative_time_ms": 27.984,
+            "self_time_ms": 0.007,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "windows_events.py:762:_poll",
+            "call_count": 8,
+            "cumulative_time_ms": 27.977,
+            "self_time_ms": 0.027,
+            "time_per_call_ms": 0.003
+          },
+          {
+            "function": "~:0:<built-in method _overlapped.GetQueuedCompletionStatus>",
+            "call_count": 8,
+            "cumulative_time_ms": 27.941,
+            "self_time_ms": 27.941,
+            "time_per_call_ms": 3.493
+          },
+          {
+            "function": "events.py:87:_run",
+            "call_count": 33,
+            "cumulative_time_ms": 0.437,
+            "self_time_ms": 0.025,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "~:0:<method 'run' of '_contextvars.Context' objects>",
+            "call_count": 33,
+            "cumulative_time_ms": 0.412,
+            "self_time_ms": 0.032,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "load_generator.py:33:_single",
+            "call_count": 16,
+            "cumulative_time_ms": 0.255,
+            "self_time_ms": 0.113,
+            "time_per_call_ms": 0.007
+          },
+          {
+            "function": "tasks.py:703:sleep",
+            "call_count": 16,
+            "cumulative_time_ms": 0.14,
+            "self_time_ms": 0.027,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "load_generator.py:32:_io_task",
+            "call_count": 2,
+            "cumulative_time_ms": 0.094,
+            "self_time_ms": 0.007,
+            "time_per_call_ms": 0.003
+          },
+          {
+            "function": "tasks.py:784:gather",
+            "call_count": 1,
+            "cumulative_time_ms": 0.087,
+            "self_time_ms": 0.014,
+            "time_per_call_ms": 0.014
+          }
+        ],
+        "profile_print": "         809 function calls in 0.029 seconds\n\n   Ordered by: cumulative time\n   List reduced from 66 to 10 due to restriction <10>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        8    0.000    0.000    0.029    0.004 base_events.py:1970(_run_once)\n        8    0.000    0.000    0.028    0.003 windows_events.py:444(select)\n        8    0.000    0.000    0.028    0.003 windows_events.py:762(_poll)\n        8    0.028    0.003    0.028    0.003 {built-in method _overlapped.GetQueuedCompletionStatus}\n       33    0.000    0.000    0.000    0.000 events.py:87(_run)\n       33    0.000    0.000    0.000    0.000 {method 'run' of '_contextvars.Context' objects}\n       16    0.000    0.000    0.000    0.000 load_generator.py:33(_single)\n       16    0.000    0.000    0.000    0.000 tasks.py:703(sleep)\n        2    0.000    0.000    0.000    0.000 load_generator.py:32(_io_task)\n        1    0.000    0.000    0.000    0.000 tasks.py:784(gather)\n\n\n"
+      }
+    },
+    {
+      "name": "cpu_cycle_26",
+      "started_at": "2025-09-22T12:18:09.422279+00:00",
+      "ended_at": "2025-09-22T12:18:09.423545+00:00",
+      "duration_ms": 1.266,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.797,
+      "extra": {
+        "total_calls": 2,
+        "top_functions": [
+          {
+            "function": "load_generator.py:25:_cpu_task",
+            "call_count": 1,
+            "cumulative_time_ms": 1.206,
+            "self_time_ms": 1.206,
+            "time_per_call_ms": 1.206
+          },
+          {
+            "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.018,
+            "self_time_ms": 0.018,
+            "time_per_call_ms": 0.018
+          }
+        ],
+        "profile_print": "         2 function calls in 0.001 seconds\n\n   Ordered by: cumulative time\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.001    0.001    0.001    0.001 load_generator.py:25(_cpu_task)\n        1    0.000    0.000    0.000    0.000 {method 'disable' of '_lsprof.Profiler' objects}\n\n\n"
+      }
+    },
+    {
+      "name": "io_cycle_26",
+      "started_at": "2025-09-22T12:18:09.423616+00:00",
+      "ended_at": "2025-09-22T12:18:09.453545+00:00",
+      "duration_ms": 29.929000000000002,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.797,
+      "extra": {
+        "total_calls": 803,
+        "top_functions": [
+          {
+            "function": "base_events.py:1970:_run_once",
+            "call_count": 8,
+            "cumulative_time_ms": 29.8,
+            "self_time_ms": 0.1,
+            "time_per_call_ms": 0.012
+          },
+          {
+            "function": "windows_events.py:444:select",
+            "call_count": 8,
+            "cumulative_time_ms": 29.294,
+            "self_time_ms": 0.011,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "windows_events.py:762:_poll",
+            "call_count": 8,
+            "cumulative_time_ms": 29.283,
+            "self_time_ms": 0.033,
+            "time_per_call_ms": 0.004
+          },
+          {
+            "function": "~:0:<built-in method _overlapped.GetQueuedCompletionStatus>",
+            "call_count": 8,
+            "cumulative_time_ms": 29.241,
+            "self_time_ms": 29.241,
+            "time_per_call_ms": 3.655
+          },
+          {
+            "function": "events.py:87:_run",
+            "call_count": 33,
+            "cumulative_time_ms": 0.307,
+            "self_time_ms": 0.026,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "~:0:<method 'run' of '_contextvars.Context' objects>",
+            "call_count": 33,
+            "cumulative_time_ms": 0.281,
+            "self_time_ms": 0.031,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "load_generator.py:33:_single",
+            "call_count": 16,
+            "cumulative_time_ms": 0.106,
+            "self_time_ms": 0.017,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "tasks.py:703:sleep",
+            "call_count": 16,
+            "cumulative_time_ms": 0.088,
+            "self_time_ms": 0.022,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "load_generator.py:32:_io_task",
+            "call_count": 2,
+            "cumulative_time_ms": 0.08,
+            "self_time_ms": 0.006,
+            "time_per_call_ms": 0.003
+          },
+          {
+            "function": "tasks.py:784:gather",
+            "call_count": 1,
+            "cumulative_time_ms": 0.074,
+            "self_time_ms": 0.013,
+            "time_per_call_ms": 0.013
+          }
+        ],
+        "profile_print": "         803 function calls in 0.030 seconds\n\n   Ordered by: cumulative time\n   List reduced from 66 to 10 due to restriction <10>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        8    0.000    0.000    0.030    0.004 base_events.py:1970(_run_once)\n        8    0.000    0.000    0.029    0.004 windows_events.py:444(select)\n        8    0.000    0.000    0.029    0.004 windows_events.py:762(_poll)\n        8    0.029    0.004    0.029    0.004 {built-in method _overlapped.GetQueuedCompletionStatus}\n       33    0.000    0.000    0.000    0.000 events.py:87(_run)\n       33    0.000    0.000    0.000    0.000 {method 'run' of '_contextvars.Context' objects}\n       16    0.000    0.000    0.000    0.000 load_generator.py:33(_single)\n       16    0.000    0.000    0.000    0.000 tasks.py:703(sleep)\n        2    0.000    0.000    0.000    0.000 load_generator.py:32(_io_task)\n        1    0.000    0.000    0.000    0.000 tasks.py:784(gather)\n\n\n"
+      }
+    },
+    {
+      "name": "cpu_cycle_27",
+      "started_at": "2025-09-22T12:18:09.454182+00:00",
+      "ended_at": "2025-09-22T12:18:09.455603+00:00",
+      "duration_ms": 1.421,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.805,
+      "extra": {
+        "total_calls": 2,
+        "top_functions": [
+          {
+            "function": "load_generator.py:25:_cpu_task",
+            "call_count": 1,
+            "cumulative_time_ms": 1.329,
+            "self_time_ms": 1.329,
+            "time_per_call_ms": 1.329
+          },
+          {
+            "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.036,
+            "self_time_ms": 0.036,
+            "time_per_call_ms": 0.036
+          }
+        ],
+        "profile_print": "         2 function calls in 0.001 seconds\n\n   Ordered by: cumulative time\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.001    0.001    0.001    0.001 load_generator.py:25(_cpu_task)\n        1    0.000    0.000    0.000    0.000 {method 'disable' of '_lsprof.Profiler' objects}\n\n\n"
+      }
+    },
+    {
+      "name": "io_cycle_27",
+      "started_at": "2025-09-22T12:18:09.455794+00:00",
+      "ended_at": "2025-09-22T12:18:09.485459+00:00",
+      "duration_ms": 29.665,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.805,
+      "extra": {
+        "total_calls": 807,
+        "top_functions": [
+          {
+            "function": "base_events.py:1970:_run_once",
+            "call_count": 8,
+            "cumulative_time_ms": 29.517,
+            "self_time_ms": 0.09,
+            "time_per_call_ms": 0.011
+          },
+          {
+            "function": "windows_events.py:444:select",
+            "call_count": 8,
+            "cumulative_time_ms": 28.998,
+            "self_time_ms": 0.01,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "windows_events.py:762:_poll",
+            "call_count": 8,
+            "cumulative_time_ms": 28.988,
+            "self_time_ms": 0.032,
+            "time_per_call_ms": 0.004
+          },
+          {
+            "function": "~:0:<built-in method _overlapped.GetQueuedCompletionStatus>",
+            "call_count": 8,
+            "cumulative_time_ms": 28.945,
+            "self_time_ms": 28.945,
+            "time_per_call_ms": 3.618
+          },
+          {
+            "function": "events.py:87:_run",
+            "call_count": 33,
+            "cumulative_time_ms": 0.383,
+            "self_time_ms": 0.031,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "~:0:<method 'run' of '_contextvars.Context' objects>",
+            "call_count": 33,
+            "cumulative_time_ms": 0.352,
+            "self_time_ms": 0.038,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "load_generator.py:33:_single",
+            "call_count": 16,
+            "cumulative_time_ms": 0.115,
+            "self_time_ms": 0.019,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "futures.py:310:_set_result_unless_cancelled",
+            "call_count": 8,
+            "cumulative_time_ms": 0.111,
+            "self_time_ms": 0.051,
+            "time_per_call_ms": 0.006
+          },
+          {
+            "function": "tasks.py:703:sleep",
+            "call_count": 16,
+            "cumulative_time_ms": 0.095,
+            "self_time_ms": 0.025,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "load_generator.py:32:_io_task",
+            "call_count": 2,
+            "cumulative_time_ms": 0.09,
+            "self_time_ms": 0.007,
+            "time_per_call_ms": 0.004
+          }
+        ],
+        "profile_print": "         807 function calls in 0.030 seconds\n\n   Ordered by: cumulative time\n   List reduced from 66 to 10 due to restriction <10>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        8    0.000    0.000    0.030    0.004 base_events.py:1970(_run_once)\n        8    0.000    0.000    0.029    0.004 windows_events.py:444(select)\n        8    0.000    0.000    0.029    0.004 windows_events.py:762(_poll)\n        8    0.029    0.004    0.029    0.004 {built-in method _overlapped.GetQueuedCompletionStatus}\n       33    0.000    0.000    0.000    0.000 events.py:87(_run)\n       33    0.000    0.000    0.000    0.000 {method 'run' of '_contextvars.Context' objects}\n       16    0.000    0.000    0.000    0.000 load_generator.py:33(_single)\n        8    0.000    0.000    0.000    0.000 futures.py:310(_set_result_unless_cancelled)\n       16    0.000    0.000    0.000    0.000 tasks.py:703(sleep)\n        2    0.000    0.000    0.000    0.000 load_generator.py:32(_io_task)\n\n\n"
+      }
+    },
+    {
+      "name": "cpu_cycle_28",
+      "started_at": "2025-09-22T12:18:09.486142+00:00",
+      "ended_at": "2025-09-22T12:18:09.487362+00:00",
+      "duration_ms": 1.22,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.82,
+      "extra": {
+        "total_calls": 2,
+        "top_functions": [
+          {
+            "function": "load_generator.py:25:_cpu_task",
+            "call_count": 1,
+            "cumulative_time_ms": 1.158,
+            "self_time_ms": 1.158,
+            "time_per_call_ms": 1.158
+          },
+          {
+            "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.018,
+            "self_time_ms": 0.018,
+            "time_per_call_ms": 0.018
+          }
+        ],
+        "profile_print": "         2 function calls in 0.001 seconds\n\n   Ordered by: cumulative time\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.001    0.001    0.001    0.001 load_generator.py:25(_cpu_task)\n        1    0.000    0.000    0.000    0.000 {method 'disable' of '_lsprof.Profiler' objects}\n\n\n"
+      }
+    },
+    {
+      "name": "io_cycle_28",
+      "started_at": "2025-09-22T12:18:09.487446+00:00",
+      "ended_at": "2025-09-22T12:18:09.517289+00:00",
+      "duration_ms": 29.843,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.82,
+      "extra": {
+        "total_calls": 827,
+        "top_functions": [
+          {
+            "function": "base_events.py:1970:_run_once",
+            "call_count": 10,
+            "cumulative_time_ms": 29.703,
+            "self_time_ms": 0.099,
+            "time_per_call_ms": 0.01
+          },
+          {
+            "function": "windows_events.py:444:select",
+            "call_count": 10,
+            "cumulative_time_ms": 29.102,
+            "self_time_ms": 0.011,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "windows_events.py:762:_poll",
+            "call_count": 10,
+            "cumulative_time_ms": 29.091,
+            "self_time_ms": 0.034,
+            "time_per_call_ms": 0.003
+          },
+          {
+            "function": "~:0:<built-in method _overlapped.GetQueuedCompletionStatus>",
+            "call_count": 10,
+            "cumulative_time_ms": 29.048,
+            "self_time_ms": 29.048,
+            "time_per_call_ms": 2.905
+          },
+          {
+            "function": "events.py:87:_run",
+            "call_count": 33,
+            "cumulative_time_ms": 0.444,
+            "self_time_ms": 0.04,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "~:0:<method 'run' of '_contextvars.Context' objects>",
+            "call_count": 33,
+            "cumulative_time_ms": 0.404,
+            "self_time_ms": 0.042,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "futures.py:310:_set_result_unless_cancelled",
+            "call_count": 8,
+            "cumulative_time_ms": 0.14,
+            "self_time_ms": 0.012,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "base_events.py:823:call_soon",
+            "call_count": 25,
+            "cumulative_time_ms": 0.132,
+            "self_time_ms": 0.019,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "~:0:<method 'set_result' of '_asyncio.Future' objects>",
+            "call_count": 9,
+            "cumulative_time_ms": 0.129,
+            "self_time_ms": 0.027,
+            "time_per_call_ms": 0.003
+          },
+          {
+            "function": "load_generator.py:33:_single",
+            "call_count": 16,
+            "cumulative_time_ms": 0.122,
+            "self_time_ms": 0.017,
+            "time_per_call_ms": 0.001
+          }
+        ],
+        "profile_print": "         827 function calls in 0.030 seconds\n\n   Ordered by: cumulative time\n   List reduced from 66 to 10 due to restriction <10>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n       10    0.000    0.000    0.030    0.003 base_events.py:1970(_run_once)\n       10    0.000    0.000    0.029    0.003 windows_events.py:444(select)\n       10    0.000    0.000    0.029    0.003 windows_events.py:762(_poll)\n       10    0.029    0.003    0.029    0.003 {built-in method _overlapped.GetQueuedCompletionStatus}\n       33    0.000    0.000    0.000    0.000 events.py:87(_run)\n       33    0.000    0.000    0.000    0.000 {method 'run' of '_contextvars.Context' objects}\n        8    0.000    0.000    0.000    0.000 futures.py:310(_set_result_unless_cancelled)\n       25    0.000    0.000    0.000    0.000 base_events.py:823(call_soon)\n        9    0.000    0.000    0.000    0.000 {method 'set_result' of '_asyncio.Future' objects}\n       16    0.000    0.000    0.000    0.000 load_generator.py:33(_single)\n\n\n"
+      }
+    },
+    {
+      "name": "cpu_cycle_29",
+      "started_at": "2025-09-22T12:18:09.518319+00:00",
+      "ended_at": "2025-09-22T12:18:09.519615+00:00",
+      "duration_ms": 1.296,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.824,
+      "extra": {
+        "total_calls": 2,
+        "top_functions": [
+          {
+            "function": "load_generator.py:25:_cpu_task",
+            "call_count": 1,
+            "cumulative_time_ms": 1.194,
+            "self_time_ms": 1.194,
+            "time_per_call_ms": 1.194
+          },
+          {
+            "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.024,
+            "self_time_ms": 0.024,
+            "time_per_call_ms": 0.024
+          }
+        ],
+        "profile_print": "         2 function calls in 0.001 seconds\n\n   Ordered by: cumulative time\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.001    0.001    0.001    0.001 load_generator.py:25(_cpu_task)\n        1    0.000    0.000    0.000    0.000 {method 'disable' of '_lsprof.Profiler' objects}\n\n\n"
+      }
+    },
+    {
+      "name": "io_cycle_29",
+      "started_at": "2025-09-22T12:18:09.519753+00:00",
+      "ended_at": "2025-09-22T12:18:09.549113+00:00",
+      "duration_ms": 29.36,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.824,
+      "extra": {
+        "total_calls": 807,
+        "top_functions": [
+          {
+            "function": "base_events.py:1970:_run_once",
+            "call_count": 8,
+            "cumulative_time_ms": 29.208,
+            "self_time_ms": 0.147,
+            "time_per_call_ms": 0.018
+          },
+          {
+            "function": "windows_events.py:444:select",
+            "call_count": 8,
+            "cumulative_time_ms": 28.637,
+            "self_time_ms": 0.01,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "windows_events.py:762:_poll",
+            "call_count": 8,
+            "cumulative_time_ms": 28.627,
+            "self_time_ms": 0.034,
+            "time_per_call_ms": 0.004
+          },
+          {
+            "function": "~:0:<built-in method _overlapped.GetQueuedCompletionStatus>",
+            "call_count": 8,
+            "cumulative_time_ms": 28.582,
+            "self_time_ms": 28.582,
+            "time_per_call_ms": 3.573
+          },
+          {
+            "function": "events.py:87:_run",
+            "call_count": 33,
+            "cumulative_time_ms": 0.355,
+            "self_time_ms": 0.032,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "~:0:<method 'run' of '_contextvars.Context' objects>",
+            "call_count": 33,
+            "cumulative_time_ms": 0.323,
+            "self_time_ms": 0.044,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "load_generator.py:33:_single",
+            "call_count": 16,
+            "cumulative_time_ms": 0.124,
+            "self_time_ms": 0.023,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "tasks.py:703:sleep",
+            "call_count": 16,
+            "cumulative_time_ms": 0.1,
+            "self_time_ms": 0.029,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "load_generator.py:32:_io_task",
+            "call_count": 2,
+            "cumulative_time_ms": 0.09,
+            "self_time_ms": 0.007,
+            "time_per_call_ms": 0.003
+          },
+          {
+            "function": "tasks.py:784:gather",
+            "call_count": 1,
+            "cumulative_time_ms": 0.083,
+            "self_time_ms": 0.015,
+            "time_per_call_ms": 0.015
+          }
+        ],
+        "profile_print": "         807 function calls in 0.029 seconds\n\n   Ordered by: cumulative time\n   List reduced from 66 to 10 due to restriction <10>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        8    0.000    0.000    0.029    0.004 base_events.py:1970(_run_once)\n        8    0.000    0.000    0.029    0.004 windows_events.py:444(select)\n        8    0.000    0.000    0.029    0.004 windows_events.py:762(_poll)\n        8    0.029    0.004    0.029    0.004 {built-in method _overlapped.GetQueuedCompletionStatus}\n       33    0.000    0.000    0.000    0.000 events.py:87(_run)\n       33    0.000    0.000    0.000    0.000 {method 'run' of '_contextvars.Context' objects}\n       16    0.000    0.000    0.000    0.000 load_generator.py:33(_single)\n       16    0.000    0.000    0.000    0.000 tasks.py:703(sleep)\n        2    0.000    0.000    0.000    0.000 load_generator.py:32(_io_task)\n        1    0.000    0.000    0.000    0.000 tasks.py:784(gather)\n\n\n"
+      }
+    },
+    {
+      "name": "cpu_cycle_30",
+      "started_at": "2025-09-22T12:18:09.550120+00:00",
+      "ended_at": "2025-09-22T12:18:09.551257+00:00",
+      "duration_ms": 1.137,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.828,
+      "extra": {
+        "total_calls": 2,
+        "top_functions": [
+          {
+            "function": "load_generator.py:25:_cpu_task",
+            "call_count": 1,
+            "cumulative_time_ms": 1.068,
+            "self_time_ms": 1.068,
+            "time_per_call_ms": 1.068
+          },
+          {
+            "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.02,
+            "self_time_ms": 0.02,
+            "time_per_call_ms": 0.02
+          }
+        ],
+        "profile_print": "         2 function calls in 0.001 seconds\n\n   Ordered by: cumulative time\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.001    0.001    0.001    0.001 load_generator.py:25(_cpu_task)\n        1    0.000    0.000    0.000    0.000 {method 'disable' of '_lsprof.Profiler' objects}\n\n\n"
+      }
+    },
+    {
+      "name": "io_cycle_30",
+      "started_at": "2025-09-22T12:18:09.551360+00:00",
+      "ended_at": "2025-09-22T12:18:09.580657+00:00",
+      "duration_ms": 29.297,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.828,
+      "extra": {
+        "total_calls": 805,
+        "top_functions": [
+          {
+            "function": "base_events.py:1970:_run_once",
+            "call_count": 8,
+            "cumulative_time_ms": 29.135,
+            "self_time_ms": 0.094,
+            "time_per_call_ms": 0.012
+          },
+          {
+            "function": "windows_events.py:444:select",
+            "call_count": 8,
+            "cumulative_time_ms": 28.397,
+            "self_time_ms": 0.011,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "windows_events.py:762:_poll",
+            "call_count": 8,
+            "cumulative_time_ms": 28.387,
+            "self_time_ms": 0.04,
+            "time_per_call_ms": 0.005
+          },
+          {
+            "function": "~:0:<built-in method _overlapped.GetQueuedCompletionStatus>",
+            "call_count": 8,
+            "cumulative_time_ms": 28.273,
+            "self_time_ms": 28.273,
+            "time_per_call_ms": 3.534
+          },
+          {
+            "function": "events.py:87:_run",
+            "call_count": 33,
+            "cumulative_time_ms": 0.57,
+            "self_time_ms": 0.034,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "~:0:<method 'run' of '_contextvars.Context' objects>",
+            "call_count": 33,
+            "cumulative_time_ms": 0.537,
+            "self_time_ms": 0.072,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "load_generator.py:33:_single",
+            "call_count": 16,
+            "cumulative_time_ms": 0.23,
+            "self_time_ms": 0.027,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "tasks.py:703:sleep",
+            "call_count": 16,
+            "cumulative_time_ms": 0.202,
+            "self_time_ms": 0.031,
+            "time_per_call_ms": 0.002
+          },
+          {
+            "function": "events.py:157:cancel",
+            "call_count": 8,
+            "cumulative_time_ms": 0.124,
+            "self_time_ms": 0.03,
+            "time_per_call_ms": 0.004
+          },
+          {
+            "function": "tasks.py:820:_done_callback",
+            "call_count": 8,
+            "cumulative_time_ms": 0.109,
+            "self_time_ms": 0.071,
+            "time_per_call_ms": 0.009
+          }
+        ],
+        "profile_print": "         805 function calls in 0.029 seconds\n\n   Ordered by: cumulative time\n   List reduced from 66 to 10 due to restriction <10>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        8    0.000    0.000    0.029    0.004 base_events.py:1970(_run_once)\n        8    0.000    0.000    0.028    0.004 windows_events.py:444(select)\n        8    0.000    0.000    0.028    0.004 windows_events.py:762(_poll)\n        8    0.028    0.004    0.028    0.004 {built-in method _overlapped.GetQueuedCompletionStatus}\n       33    0.000    0.000    0.001    0.000 events.py:87(_run)\n       33    0.000    0.000    0.001    0.000 {method 'run' of '_contextvars.Context' objects}\n       16    0.000    0.000    0.000    0.000 load_generator.py:33(_single)\n       16    0.000    0.000    0.000    0.000 tasks.py:703(sleep)\n        8    0.000    0.000    0.000    0.000 events.py:157(cancel)\n        8    0.000    0.000    0.000    0.000 tasks.py:820(_done_callback)\n\n\n"
+      }
+    },
+    {
+      "name": "cpu_cycle_31",
+      "started_at": "2025-09-22T12:18:09.581611+00:00",
+      "ended_at": "2025-09-22T12:18:09.583448+00:00",
+      "duration_ms": 1.8370000000000002,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.828,
+      "extra": {
+        "total_calls": 2,
+        "top_functions": [
+          {
+            "function": "load_generator.py:25:_cpu_task",
+            "call_count": 1,
+            "cumulative_time_ms": 1.697,
+            "self_time_ms": 1.697,
+            "time_per_call_ms": 1.697
+          },
+          {
+            "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.041,
+            "self_time_ms": 0.041,
+            "time_per_call_ms": 0.041
+          }
+        ],
+        "profile_print": "         2 function calls in 0.002 seconds\n\n   Ordered by: cumulative time\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.002    0.002    0.002    0.002 load_generator.py:25(_cpu_task)\n        1    0.000    0.000    0.000    0.000 {method 'disable' of '_lsprof.Profiler' objects}\n\n\n"
+      }
+    },
+    {
+      "name": "io_cycle_31",
+      "started_at": "2025-09-22T12:18:09.583700+00:00",
+      "ended_at": "2025-09-22T12:18:09.613035+00:00",
+      "duration_ms": 29.335,
+      "cpu_percent": 0.0,
+      "memory_mb": 52.828,
+      "extra": {
+        "total_calls": 801,
+        "top_functions": [
+          {
+            "function": "base_events.py:1970:_run_once",
+            "call_count": 8,
+            "cumulative_time_ms": 29.101,
+            "self_time_ms": 0.091,
+            "time_per_call_ms": 0.011
+          },
+          {
+            "function": "windows_events.py:444:select",
+            "call_count": 8,
+            "cumulative_time_ms": 28.586,
+            "self_time_ms": 0.009,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "windows_events.py:762:_poll",
+            "call_count": 8,
+            "cumulative_time_ms": 28.576,
+            "self_time_ms": 0.032,
+            "time_per_call_ms": 0.004
+          },
+          {
+            "function": "~:0:<built-in method _overlapped.GetQueuedCompletionStatus>",
+            "call_count": 8,
+            "cumulative_time_ms": 28.534,
+            "self_time_ms": 28.534,
+            "time_per_call_ms": 3.567
+          },
+          {
+            "function": "events.py:87:_run",
+            "call_count": 33,
+            "cumulative_time_ms": 0.32,
+            "self_time_ms": 0.027,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "~:0:<method 'run' of '_contextvars.Context' objects>",
+            "call_count": 33,
+            "cumulative_time_ms": 0.294,
+            "self_time_ms": 0.032,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "load_generator.py:33:_single",
+            "call_count": 16,
+            "cumulative_time_ms": 0.118,
+            "self_time_ms": 0.018,
+            "time_per_call_ms": 0.001
+          },
+          {
+            "function": "load_generator.py:32:_io_task",
+            "call_count": 2,
+            "cumulative_time_ms": 0.112,
+            "self_time_ms": 0.009,
+            "time_per_call_ms": 0.004
+          },
+          {
+            "function": "tasks.py:784:gather",
+            "call_count": 1,
+            "cumulative_time_ms": 0.103,
+            "self_time_ms": 0.018,
+            "time_per_call_ms": 0.018
+          },
+          {
+            "function": "tasks.py:703:sleep",
+            "call_count": 16,
+            "cumulative_time_ms": 0.099,
+            "self_time_ms": 0.027,
+            "time_per_call_ms": 0.002
+          }
+        ],
+        "profile_print": "         801 function calls in 0.029 seconds\n\n   Ordered by: cumulative time\n   List reduced from 66 to 10 due to restriction <10>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        8    0.000    0.000    0.029    0.004 base_events.py:1970(_run_once)\n        8    0.000    0.000    0.029    0.004 windows_events.py:444(select)\n        8    0.000    0.000    0.029    0.004 windows_events.py:762(_poll)\n        8    0.029    0.004    0.029    0.004 {built-in method _overlapped.GetQueuedCompletionStatus}\n       33    0.000    0.000    0.000    0.000 events.py:87(_run)\n       33    0.000    0.000    0.000    0.000 {method 'run' of '_contextvars.Context' objects}\n       16    0.000    0.000    0.000    0.000 load_generator.py:33(_single)\n        2    0.000    0.000    0.000    0.000 load_generator.py:32(_io_task)\n        1    0.000    0.000    0.000    0.000 tasks.py:784(gather)\n       16    0.000    0.000    0.000    0.000 tasks.py:703(sleep)\n\n\n"
+      }
+    }
+  ],
+  "bottlenecks": [],
+  "regression_detected": false,
+  "summary": "No bottlenecks detected",
+  "peak_memory_mb": 52.891
+}

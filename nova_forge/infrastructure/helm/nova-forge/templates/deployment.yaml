@@ -1,0 +1,186 @@
+{{- if not .Values.global.externalDeployment }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "nova-forge.fullname" . }}
+  labels:
+    {{- include "nova-forge.labels" . | nindent 4 }}
+    {{- with .Values.extraLabels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  annotations:
+    {{- with .Values.extraAnnotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: {{ .Values.strategy.maxUnavailable | default 1 }}
+      maxSurge: {{ .Values.strategy.maxSurge | default 1 }}
+  selector:
+    matchLabels:
+      {{- include "nova-forge.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "nova-forge.labels" . | nindent 8 }}
+        {{- with .Values.extraLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "nova-forge.serviceAccountName" . }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- with .Values.initContainers }}
+      initContainers:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: {{ .Chart.Name }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.service.targetPort | default 8000 }}
+              protocol: TCP
+            {{- if .Values.monitoring.enabled }}
+            - name: metrics
+              containerPort: 9090
+              protocol: TCP
+            {{- end }}
+          env:
+            - name: FORGE_ENVIRONMENT
+              value: {{ .Values.global.environment | quote }}
+            - name: FORGE_LOG_LEVEL
+              value: {{ .Values.config.logLevel | quote }}
+            {{- if .Values.postgresql.enabled }}
+            - name: FORGE_DATABASE_HOST
+              value: {{ include "nova-forge.postgresql.host" . | quote }}
+            - name: FORGE_DATABASE_PORT
+              value: {{ .Values.global.postgresql.port | quote }}
+            - name: FORGE_DATABASE_NAME
+              value: {{ .Values.global.postgresql.database | quote }}
+            - name: FORGE_DATABASE_USERNAME
+              value: {{ .Values.postgresql.auth.username | quote }}
+            - name: FORGE_DATABASE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "nova-forge.postgresql.secretName" . }}
+                  key: password
+            {{- end }}
+            {{- if .Values.redis.enabled }}
+            - name: FORGE_REDIS_HOST
+              value: {{ include "nova-forge.redis.host" . | quote }}
+            - name: FORGE_REDIS_PORT
+              value: {{ .Values.global.redis.port | quote }}
+            {{- if .Values.redis.auth.enabled }}
+            - name: FORGE_REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "nova-forge.redis.secretName" . }}
+                  key: redis-password
+            {{- end }}
+            {{- end }}
+            {{- if .Values.config.jwt.secretKey }}
+            - name: FORGE_JWT_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "nova-forge.secretName" . }}
+                  key: jwt-secret-key
+            {{- end }}
+            {{- if .Values.config.agents.claude.enabled }}
+            - name: CLAUDE_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "nova-forge.secretName" . }}
+                  key: claude-api-key
+            {{- end }}
+            {{- if .Values.config.agents.codex.enabled }}
+            - name: CODEX_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "nova-forge.secretName" . }}
+                  key: codex-api-key
+            {{- end }}
+            {{- if .Values.config.agents.gemini.enabled }}
+            - name: GEMINI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "nova-forge.secretName" . }}
+                  key: gemini-api-key
+            {{- end }}
+            {{- with .Values.extraEnvVars }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+            {{- if .Values.extraEnvVarsSecret }}
+            envFrom:
+              - secretRef:
+                  name: {{ .Values.extraEnvVarsSecret }}
+            {{- end }}
+          {{- if .Values.livenessProbe.enabled }}
+          livenessProbe:
+            {{- toYaml (omit .Values.livenessProbe "enabled") | nindent 12 }}
+          {{- end }}
+          {{- if .Values.readinessProbe.enabled }}
+          readinessProbe:
+            {{- toYaml (omit .Values.readinessProbe "enabled") | nindent 12 }}
+          {{- end }}
+          {{- if .Values.startupProbe.enabled }}
+          startupProbe:
+            {{- toYaml (omit .Values.startupProbe "enabled") | nindent 12 }}
+          {{- end }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            {{- toYaml .Values.volumeMounts | nindent 12 }}
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with .Values.lifecycle }}
+          lifecycle:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+        {{- with .Values.sidecarContainers }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      volumes:
+        {{- toYaml .Values.volumes | nindent 8 }}
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.priorityClassName }}
+      priorityClassName: {{ .Values.priorityClassName }}
+      {{- end }}
+{{- end }}

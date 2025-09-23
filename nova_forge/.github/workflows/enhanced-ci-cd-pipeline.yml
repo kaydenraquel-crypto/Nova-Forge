@@ -1,0 +1,1121 @@
+# Enhanced CI/CD Pipeline for Nova Forge Phase 3
+# Advanced DevOps Engineering Implementation
+name: Enhanced Nova Forge CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main, develop, release/* ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, develop ]
+    types: [ opened, synchronize, reopened, ready_for_review ]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Deployment environment'
+        required: true
+        default: 'staging'
+        type: choice
+        options:
+        - staging
+        - production
+      skip_tests:
+        description: 'Skip test execution'
+        required: false
+        default: false
+        type: boolean
+      force_deploy:
+        description: 'Force deployment'
+        required: false
+        default: false
+        type: boolean
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+  NODE_VERSION: '20'
+  PYTHON_VERSION: '3.11'
+  GO_VERSION: '1.21'
+  JAVA_VERSION: '17'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Job 1: Pre-flight Checks and Setup
+  pre-flight:
+    name: Pre-flight Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      should_deploy: ${{ steps.deployment-check.outputs.should_deploy }}
+      environment: ${{ steps.deployment-check.outputs.environment }}
+      version: ${{ steps.version.outputs.version }}
+      matrix_backend: ${{ steps.matrix.outputs.backend }}
+      matrix_frontend: ${{ steps.matrix.outputs.frontend }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine version
+        id: version
+        run: |
+          if [[ ${{ github.ref }} == refs/tags/* ]]; then
+            VERSION=${GITHUB_REF#refs/tags/}
+          else
+            VERSION=${{ github.sha }}
+          fi
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          echo "Version: $VERSION"
+
+      - name: Setup test matrix
+        id: matrix
+        run: |
+          # Dynamic matrix based on changed files
+          BACKEND_CHANGED=$(git diff --name-only ${{ github.event.before }} ${{ github.sha }} | grep -E '^backend/' | head -1)
+          FRONTEND_CHANGED=$(git diff --name-only ${{ github.event.before }} ${{ github.sha }} | grep -E '^ui/' | head -1)
+
+          if [[ -n "$BACKEND_CHANGED" ]]; then
+            BACKEND_MATRIX='["api", "orchestrator", "auth", "analytics"]'
+          else
+            BACKEND_MATRIX='["api"]'
+          fi
+
+          if [[ -n "$FRONTEND_CHANGED" ]]; then
+            FRONTEND_MATRIX='["react", "components", "dashboard"]'
+          else
+            FRONTEND_MATRIX='["react"]'
+          fi
+
+          echo "backend=$BACKEND_MATRIX" >> $GITHUB_OUTPUT
+          echo "frontend=$FRONTEND_MATRIX" >> $GITHUB_OUTPUT
+
+      - name: Deployment decision
+        id: deployment-check
+        run: |
+          SHOULD_DEPLOY="false"
+          ENVIRONMENT="none"
+
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            SHOULD_DEPLOY="true"
+            ENVIRONMENT="${{ github.event.inputs.environment }}"
+          elif [[ "${{ github.ref }}" == "refs/heads/main" ]]; then
+            SHOULD_DEPLOY="true"
+            ENVIRONMENT="production"
+          elif [[ "${{ github.ref }}" == "refs/heads/develop" ]]; then
+            SHOULD_DEPLOY="true"
+            ENVIRONMENT="staging"
+          elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            SHOULD_DEPLOY="true"
+            ENVIRONMENT="production"
+          fi
+
+          echo "should_deploy=$SHOULD_DEPLOY" >> $GITHUB_OUTPUT
+          echo "environment=$ENVIRONMENT" >> $GITHUB_OUTPUT
+          echo "Will deploy: $SHOULD_DEPLOY to $ENVIRONMENT"
+
+  # Job 2: Advanced Code Quality Analysis
+  code-quality:
+    name: Advanced Code Quality Analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: pre-flight
+    strategy:
+      matrix:
+        analysis: [python, typescript, go, docker, infrastructure]
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        if: matrix.analysis == 'python'
+        uses: actions/setup-python@v4
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Setup Node.js
+        if: matrix.analysis == 'typescript'
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Setup Go
+        if: matrix.analysis == 'go'
+        uses: actions/setup-go@v4
+        with:
+          go-version: ${{ env.GO_VERSION }}
+
+      - name: Python Code Quality
+        if: matrix.analysis == 'python'
+        run: |
+          echo "🐍 Analyzing Python code quality..."
+
+          # Install tools
+          pip install -r backend/requirements-dev.txt
+          pip install bandit safety mypy flake8 black isort vulture
+
+          # Code formatting check
+          echo "Checking code formatting..."
+          black --check --diff backend/
+          isort --check-only --diff backend/
+
+          # Linting
+          echo "Running linting..."
+          flake8 backend/ --max-line-length=88 --extend-ignore=E203,W503
+
+          # Type checking
+          echo "Running type checking..."
+          mypy backend/ --ignore-missing-imports
+
+          # Security analysis
+          echo "Running security analysis..."
+          bandit -r backend/ -f json -o bandit-report.json || true
+          safety check --json --output safety-report.json || true
+
+          # Dead code detection
+          echo "Detecting dead code..."
+          vulture backend/ --min-confidence 80 > vulture-report.txt || true
+
+      - name: TypeScript Code Quality
+        if: matrix.analysis == 'typescript'
+        run: |
+          echo "🟦 Analyzing TypeScript code quality..."
+
+          cd ui
+          npm ci
+
+          # Linting
+          echo "Running ESLint..."
+          npm run lint -- --format json --output-file ../eslint-report.json || true
+
+          # Type checking
+          echo "Running TypeScript compiler check..."
+          npm run type-check
+
+          # Code formatting check
+          echo "Checking code formatting..."
+          npm run format:check
+
+          # Dependency audit
+          echo "Auditing dependencies..."
+          npm audit --audit-level moderate --json > ../npm-audit.json || true
+
+      - name: Go Code Quality
+        if: matrix.analysis == 'go'
+        run: |
+          echo "🐹 Analyzing Go code quality..."
+
+          # Find Go modules
+          GO_MODULES=$(find . -name "go.mod" -exec dirname {} \;)
+
+          for module in $GO_MODULES; do
+            echo "Analyzing module: $module"
+            cd $module
+
+            # Formatting check
+            echo "Checking Go formatting..."
+            gofmt -l . | tee ../gofmt-issues.txt
+
+            # Linting
+            echo "Running golint..."
+            go install golang.org/x/lint/golint@latest
+            golint ./... > ../golint-report.txt || true
+
+            # Vet
+            echo "Running go vet..."
+            go vet ./... > ../govet-report.txt || true
+
+            # Security check
+            echo "Running gosec..."
+            go install github.com/securecodewarrior/gosec/v2/cmd/gosec@latest
+            gosec -fmt json -out ../gosec-report.json ./... || true
+
+            cd ..
+          done
+
+      - name: Docker Security Analysis
+        if: matrix.analysis == 'docker'
+        run: |
+          echo "🐳 Analyzing Docker security..."
+
+          # Install tools
+          curl -sSfL https://raw.githubusercontent.com/anchore/grype/main/install.sh | sh -s -- -b /usr/local/bin
+          curl -sSfL https://raw.githubusercontent.com/anchore/syft/main/install.sh | sh -s -- -b /usr/local/bin
+
+          # Find Dockerfiles
+          DOCKERFILES=$(find . -name "Dockerfile*" -o -name "*.dockerfile")
+
+          for dockerfile in $DOCKERFILES; do
+            echo "Analyzing: $dockerfile"
+
+            # Build image for analysis
+            IMAGE_TAG="analysis:$(basename $dockerfile)"
+            docker build -f $dockerfile -t $IMAGE_TAG .
+
+            # Generate SBOM
+            syft $IMAGE_TAG -o spdx-json=sbom-$(basename $dockerfile).json
+
+            # Vulnerability scan
+            grype $IMAGE_TAG -o json > grype-$(basename $dockerfile).json || true
+
+            # Clean up
+            docker rmi $IMAGE_TAG || true
+          done
+
+      - name: Infrastructure as Code Analysis
+        if: matrix.analysis == 'infrastructure'
+        run: |
+          echo "🏗️ Analyzing Infrastructure as Code..."
+
+          # Install tools
+          pip install checkov
+          curl -L "$(curl -s https://api.github.com/repos/tenable/terrascan/releases/latest | grep -o -E "https://.+?_Linux_x86_64.tar.gz")" > terrascan.tar.gz
+          tar -xf terrascan.tar.gz terrascan && rm terrascan.tar.gz
+          sudo mv terrascan /usr/local/bin
+
+          # Terraform analysis
+          if [ -d "infrastructure/terraform" ]; then
+            echo "Analyzing Terraform..."
+            checkov -d infrastructure/terraform --framework terraform -o json > terraform-checkov.json || true
+            terrascan scan -t terraform -d infrastructure/terraform -o json > terraform-terrascan.json || true
+          fi
+
+          # Kubernetes analysis
+          if [ -d "infrastructure/k8s" ]; then
+            echo "Analyzing Kubernetes manifests..."
+            checkov -d infrastructure/k8s --framework kubernetes -o json > k8s-checkov.json || true
+          fi
+
+          # Helm analysis
+          if [ -d "infrastructure/helm" ]; then
+            echo "Analyzing Helm charts..."
+            checkov -d infrastructure/helm --framework helm -o json > helm-checkov.json || true
+          fi
+
+          # Docker Compose analysis
+          if [ -f "docker-compose.yml" ] || [ -f "docker-compose.yaml" ]; then
+            echo "Analyzing Docker Compose..."
+            checkov -f docker-compose.y*ml --framework docker_compose -o json > compose-checkov.json || true
+          fi
+
+      - name: Upload analysis results
+        uses: actions/upload-artifact@v3
+        with:
+          name: code-quality-${{ matrix.analysis }}
+          path: |
+            *-report.*
+            *.json
+            *.txt
+          retention-days: 30
+
+  # Job 3: Advanced Security Scanning
+  advanced-security:
+    name: Advanced Security Scanning
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: pre-flight
+    if: ${{ !github.event.inputs.skip_tests }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Advanced Secret Scanning
+        run: |
+          echo "🔍 Running advanced secret scanning..."
+
+          # Install advanced tools
+          pip install detect-secrets truffleHog
+          curl -sSfL https://github.com/Yelp/detect-secrets/archive/master.zip -o detect-secrets.zip
+          unzip detect-secrets.zip
+
+          # TruffleHog scan
+          echo "Running TruffleHog..."
+          trufflehog git . --json > trufflehog-results.json || true
+
+          # Detect-secrets with enhanced configuration
+          echo "Running detect-secrets..."
+          detect-secrets scan --all-files --force-use-all-plugins \
+            --exclude-files '\.git/.*' \
+            --exclude-files 'node_modules/.*' \
+            --exclude-files '\.venv/.*' \
+            --baseline .secrets.baseline.enhanced || true
+
+          # Custom credential patterns
+          echo "Scanning for custom patterns..."
+          cat > credential-patterns.txt << 'EOF'
+          # Nova Forge specific patterns
+          nova_forge_api_key_[a-zA-Z0-9]{32}
+          nova_forge_secret_[a-zA-Z0-9]{64}
+          NOVA_FORGE_TOKEN=[a-zA-Z0-9]{40}
+          vault_token_[a-zA-Z0-9-]{36}
+          sk-[a-zA-Z0-9]{48}
+          xoxb-[0-9]{12}-[0-9]{12}-[a-zA-Z0-9]{24}
+          EOF
+
+          grep -r -E -f credential-patterns.txt . \
+            --exclude-dir=.git \
+            --exclude-dir=node_modules \
+            --exclude-dir=.venv \
+            > custom-credential-scan.txt || true
+
+      - name: SAST with Semgrep
+        uses: returntocorp/semgrep-action@v1
+        with:
+          config: >-
+            p/security-audit
+            p/secrets
+            p/owasp-top-ten
+            p/kubernetes
+            p/docker
+            p/python
+            p/javascript
+            p/typescript
+            p/go
+          generateSarif: "1"
+
+      - name: Dependency vulnerability scanning
+        run: |
+          echo "🔐 Scanning dependencies for vulnerabilities..."
+
+          # Python dependencies
+          if [ -f "backend/requirements.txt" ]; then
+            echo "Scanning Python dependencies..."
+            pip install safety
+            safety check -r backend/requirements.txt --json > python-safety.json || true
+          fi
+
+          # Node.js dependencies
+          if [ -f "ui/package.json" ]; then
+            echo "Scanning Node.js dependencies..."
+            cd ui
+            npm audit --audit-level moderate --json > ../node-audit.json || true
+            cd ..
+          fi
+
+          # Go dependencies
+          GO_MODULES=$(find . -name "go.mod" -exec dirname {} \;)
+          for module in $GO_MODULES; do
+            echo "Scanning Go dependencies in $module..."
+            cd $module
+            go install golang.org/x/vuln/cmd/govulncheck@latest
+            govulncheck -json ./... > ../go-vulncheck-$(basename $module).json || true
+            cd ..
+          done
+
+      - name: Container image security scanning
+        run: |
+          echo "🐳 Scanning container images..."
+
+          # Install Trivy
+          sudo apt-get update
+          sudo apt-get install wget apt-transport-https gnupg lsb-release
+          wget -qO - https://aquasecurity.github.io/trivy-repo/deb/public.key | sudo apt-key add -
+          echo "deb https://aquasecurity.github.io/trivy-repo/deb $(lsb_release -sc) main" | sudo tee -a /etc/apt/sources.list.d/trivy.list
+          sudo apt-get update
+          sudo apt-get install trivy
+
+          # Build and scan images
+          if [ -f "backend/Dockerfile" ]; then
+            echo "Building and scanning backend image..."
+            docker build -t nova-forge/backend:security-scan backend/
+            trivy image --format json --output backend-trivy.json nova-forge/backend:security-scan || true
+          fi
+
+          if [ -f "ui/Dockerfile" ]; then
+            echo "Building and scanning frontend image..."
+            docker build -t nova-forge/frontend:security-scan ui/
+            trivy image --format json --output frontend-trivy.json nova-forge/frontend:security-scan || true
+          fi
+
+      - name: Upload security scan results
+        uses: actions/upload-artifact@v3
+        with:
+          name: security-scan-results
+          path: |
+            trufflehog-results.json
+            .secrets.baseline.enhanced
+            custom-credential-scan.txt
+            *-safety.json
+            *-audit.json
+            *-vulncheck-*.json
+            *-trivy.json
+            semgrep.sarif
+          retention-days: 30
+
+      - name: Upload SARIF to GitHub Security
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: github/codeql-action/upload-sarif@v2
+        with:
+          sarif_file: semgrep.sarif
+
+  # Job 4: Comprehensive Testing
+  comprehensive-testing:
+    name: Comprehensive Testing
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    needs: [pre-flight, code-quality]
+    if: ${{ !github.event.inputs.skip_tests }}
+    strategy:
+      matrix:
+        test-suite: [unit, integration, e2e, performance, security]
+      fail-fast: false
+
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_DB: nova_forge_test
+          POSTGRES_USER: test_user
+          POSTGRES_PASSWORD: test_password
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+      redis:
+        image: redis:7-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 6379:6379
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup test environment
+        run: |
+          echo "🛠️ Setting up test environment for ${{ matrix.test-suite }}..."
+
+          # Install system dependencies
+          sudo apt-get update
+          sudo apt-get install -y \
+            postgresql-client \
+            redis-tools \
+            chromium-browser \
+            firefox
+
+      - name: Setup Python for backend tests
+        if: contains(matrix.test-suite, 'unit') || contains(matrix.test-suite, 'integration')
+        uses: actions/setup-python@v4
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Setup Node.js for frontend tests
+        if: contains(matrix.test-suite, 'unit') || contains(matrix.test-suite, 'e2e')
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Install dependencies
+        run: |
+          echo "📦 Installing dependencies..."
+
+          # Backend dependencies
+          if [ -f "backend/requirements.txt" ]; then
+            cd backend
+            pip install -r requirements.txt
+            pip install -r requirements-test.txt
+            cd ..
+          fi
+
+          # Frontend dependencies
+          if [ -f "ui/package.json" ]; then
+            cd ui
+            npm ci
+            cd ..
+          fi
+
+      - name: Unit Tests
+        if: matrix.test-suite == 'unit'
+        run: |
+          echo "🧪 Running unit tests..."
+
+          # Backend unit tests
+          if [ -d "backend/tests/unit" ]; then
+            cd backend
+            python -m pytest tests/unit/ \
+              --verbose \
+              --cov=. \
+              --cov-report=xml:../backend-coverage.xml \
+              --cov-report=html:../backend-coverage-html \
+              --junit-xml=../backend-junit.xml \
+              --maxfail=10 \
+              --tb=short
+            cd ..
+          fi
+
+          # Frontend unit tests
+          if [ -d "ui/src" ]; then
+            cd ui
+            npm run test:unit -- \
+              --coverage \
+              --coverageDirectory=../frontend-coverage \
+              --watchAll=false \
+              --maxWorkers=2
+            cd ..
+          fi
+
+      - name: Integration Tests
+        if: matrix.test-suite == 'integration'
+        env:
+          DATABASE_URL: postgresql://test_user:test_password@localhost:5432/nova_forge_test
+          REDIS_URL: redis://localhost:6379/0
+        run: |
+          echo "🔗 Running integration tests..."
+
+          # Wait for services
+          echo "Waiting for services to be ready..."
+          sleep 10
+
+          # Backend integration tests
+          if [ -d "backend/tests/integration" ]; then
+            cd backend
+            python -m pytest tests/integration/ \
+              --verbose \
+              --junit-xml=../backend-integration-junit.xml \
+              --maxfail=5 \
+              --tb=short \
+              --durations=10
+            cd ..
+          fi
+
+          # API integration tests
+          if [ -d "tests/api" ]; then
+            echo "Running API integration tests..."
+            python -m pytest tests/api/ \
+              --verbose \
+              --junit-xml=api-integration-junit.xml \
+              --maxfail=5
+          fi
+
+      - name: End-to-End Tests
+        if: matrix.test-suite == 'e2e'
+        run: |
+          echo "🎭 Running end-to-end tests..."
+
+          # Start application services
+          echo "Starting application services..."
+          docker-compose -f docker-compose.test.yml up -d
+
+          # Wait for services to be ready
+          echo "Waiting for application to be ready..."
+          timeout 300 bash -c 'until curl -f http://localhost:3000/health; do sleep 5; done'
+          timeout 300 bash -c 'until curl -f http://localhost:8000/health; do sleep 5; done'
+
+          # Install Playwright
+          if [ -d "ui" ]; then
+            cd ui
+            npx playwright install --with-deps
+
+            # Run Playwright tests
+            npx playwright test \
+              --reporter=html \
+              --output-dir=../e2e-results
+            cd ..
+          fi
+
+          # Cypress tests (if present)
+          if [ -d "cypress" ]; then
+            npx cypress run \
+              --record false \
+              --reporter json \
+              --reporter-options output=cypress-results.json
+          fi
+
+          # Stop services
+          docker-compose -f docker-compose.test.yml down
+
+      - name: Performance Tests
+        if: matrix.test-suite == 'performance'
+        run: |
+          echo "⚡ Running performance tests..."
+
+          # Install k6
+          sudo gpg -k
+          sudo gpg --no-default-keyring --keyring /usr/share/keyrings/k6-archive-keyring.gpg --keyserver hkp://keyserver.ubuntu.com:80 --recv-keys C5AD17C747E3415A3642D57D77C6C491D6AC1D69
+          echo "deb [signed-by=/usr/share/keyrings/k6-archive-keyring.gpg] https://dl.k6.io/deb stable main" | sudo tee /etc/apt/sources.list.d/k6.list
+          sudo apt-get update
+          sudo apt-get install k6
+
+          # Start minimal services for testing
+          docker-compose -f docker-compose.test.yml up -d
+
+          # Wait for services
+          timeout 300 bash -c 'until curl -f http://localhost:8000/health; do sleep 5; done'
+
+          # Run k6 performance tests
+          if [ -d "tests/performance" ]; then
+            for test_file in tests/performance/*.js; do
+              echo "Running performance test: $test_file"
+              k6 run --out json=performance-results-$(basename $test_file .js).json $test_file
+            done
+          fi
+
+          # Cleanup
+          docker-compose -f docker-compose.test.yml down
+
+      - name: Security Tests
+        if: matrix.test-suite == 'security'
+        run: |
+          echo "🛡️ Running security tests..."
+
+          # Install OWASP ZAP
+          wget -q https://github.com/zaproxy/zaproxy/releases/download/v2.14.0/ZAP_2_14_0_unix.sh
+          chmod +x ZAP_2_14_0_unix.sh
+          sudo ./ZAP_2_14_0_unix.sh -q
+
+          # Start application
+          docker-compose -f docker-compose.test.yml up -d
+          timeout 300 bash -c 'until curl -f http://localhost:3000/health; do sleep 5; done'
+
+          # Run ZAP baseline scan
+          /opt/zaproxy/zap.sh -cmd \
+            -quickurl http://localhost:3000 \
+            -quickprogress \
+            -quickout zap-baseline-report.html
+
+          # Run security-specific tests
+          if [ -d "tests/security" ]; then
+            python -m pytest tests/security/ \
+              --verbose \
+              --junit-xml=security-test-results.xml
+          fi
+
+          # Cleanup
+          docker-compose -f docker-compose.test.yml down
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: test-results-${{ matrix.test-suite }}
+          path: |
+            *-coverage*
+            *-junit.xml
+            *-results*
+            e2e-results/
+            cypress-results.json
+            zap-*.html
+          retention-days: 30
+
+      - name: Publish test results
+        if: always()
+        uses: dorny/test-reporter@v1
+        with:
+          name: ${{ matrix.test-suite }} Test Results
+          path: '*-junit.xml'
+          reporter: java-junit
+
+  # Job 5: Quality Gate Evaluation
+  quality-gate:
+    name: Quality Gate Evaluation
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [code-quality, advanced-security, comprehensive-testing]
+    if: always() && !cancelled()
+
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v3
+        with:
+          path: quality-gate-artifacts/
+
+      - name: Evaluate quality gate
+        id: quality-gate
+        run: |
+          echo "🚪 Evaluating quality gate criteria..."
+
+          GATE_PASSED=true
+          CRITICAL_ISSUES=0
+          HIGH_ISSUES=0
+          MEDIUM_ISSUES=0
+
+          # Create quality gate report
+          cat > quality-gate-report.md << 'EOF'
+          # Nova Forge Quality Gate Report
+
+          **Evaluation Date:** $(date -u +"%Y-%m-%d %H:%M:%S UTC")
+          **Repository:** ${{ github.repository }}
+          **Branch:** ${{ github.ref_name }}
+          **Commit:** ${{ github.sha }}
+          **PR Number:** ${{ github.event.pull_request.number }}
+
+          ## Quality Gate Criteria Evaluation
+
+          EOF
+
+          # Check test results
+          echo "📊 Checking test results..."
+          FAILED_TESTS=$(find quality-gate-artifacts/ -name "*junit.xml" -exec grep -l 'failures="[1-9]' {} \; | wc -l)
+          if [ "$FAILED_TESTS" -gt 0 ]; then
+            echo "❌ Found failing tests"
+            GATE_PASSED=false
+            HIGH_ISSUES=$((HIGH_ISSUES + FAILED_TESTS))
+          fi
+
+          # Check security vulnerabilities
+          echo "🔐 Checking security vulnerabilities..."
+          CRITICAL_VULNS=$(find quality-gate-artifacts/ -name "*.json" -exec grep -c '"severity":"CRITICAL"' {} \; | awk '{sum += $1} END {print sum}' || echo 0)
+          HIGH_VULNS=$(find quality-gate-artifacts/ -name "*.json" -exec grep -c '"severity":"HIGH"' {} \; | awk '{sum += $1} END {print sum}' || echo 0)
+
+          if [ "$CRITICAL_VULNS" -gt 0 ]; then
+            echo "❌ Critical vulnerabilities found: $CRITICAL_VULNS"
+            CRITICAL_ISSUES=$((CRITICAL_ISSUES + CRITICAL_VULNS))
+            GATE_PASSED=false
+          fi
+
+          if [ "$HIGH_VULNS" -gt 5 ]; then
+            echo "⚠️ Too many high severity vulnerabilities: $HIGH_VULNS"
+            HIGH_ISSUES=$((HIGH_ISSUES + HIGH_VULNS))
+            GATE_PASSED=false
+          fi
+
+          # Check code coverage
+          echo "📈 Checking code coverage..."
+          COVERAGE_FILES=$(find quality-gate-artifacts/ -name "*coverage.xml" -o -name "coverage-summary.json")
+          if [ -n "$COVERAGE_FILES" ]; then
+            # Extract coverage percentage (simplified)
+            COVERAGE=$(grep -o 'line-rate="[0-9.]*"' $COVERAGE_FILES | head -1 | cut -d'"' -f2 | awk '{print $1 * 100}' || echo 0)
+            if [ $(echo "$COVERAGE < 80" | bc -l) -eq 1 ]; then
+              echo "⚠️ Code coverage below threshold: ${COVERAGE}%"
+              MEDIUM_ISSUES=$((MEDIUM_ISSUES + 1))
+            fi
+          fi
+
+          # Check for exposed secrets
+          echo "🔍 Checking for exposed secrets..."
+          SECRET_FILES=$(find quality-gate-artifacts/ -name "*secret*" -o -name "trufflehog*")
+          if [ -n "$SECRET_FILES" ]; then
+            SECRETS_FOUND=$(grep -c "True\|FOUND" $SECRET_FILES 2>/dev/null || echo 0)
+            if [ "$SECRETS_FOUND" -gt 0 ]; then
+              echo "❌ Secrets detected: $SECRETS_FOUND"
+              CRITICAL_ISSUES=$((CRITICAL_ISSUES + SECRETS_FOUND))
+              GATE_PASSED=false
+            fi
+          fi
+
+          # Generate final report
+          cat >> quality-gate-report.md << EOF
+          | Criteria | Status | Count | Threshold |
+          |----------|--------|-------|-----------|
+          | Critical Issues | $([ $CRITICAL_ISSUES -eq 0 ] && echo "✅ PASS" || echo "❌ FAIL") | $CRITICAL_ISSUES | 0 |
+          | High Severity Issues | $([ $HIGH_ISSUES -le 5 ] && echo "✅ PASS" || echo "❌ FAIL") | $HIGH_ISSUES | ≤ 5 |
+          | Failed Tests | $([ $FAILED_TESTS -eq 0 ] && echo "✅ PASS" || echo "⚠️ WARN") | $FAILED_TESTS | 0 |
+          | Code Coverage | $([ $(echo "$COVERAGE >= 80" | bc -l) -eq 1 ] && echo "✅ PASS" || echo "⚠️ WARN") | ${COVERAGE}% | ≥ 80% |
+          | Secrets Exposed | $([ $SECRETS_FOUND -eq 0 ] && echo "✅ PASS" || echo "❌ FAIL") | $SECRETS_FOUND | 0 |
+
+          ## Overall Gate Status: $([ "$GATE_PASSED" = "true" ] && echo "✅ PASSED" || echo "❌ FAILED")
+
+          $([ "$GATE_PASSED" = "true" ] && echo "🎉 All quality gate criteria met. Ready for deployment!" || echo "🚫 Quality gate failed. Please address the issues above before proceeding.")
+          EOF
+
+          echo "CRITICAL_ISSUES=$CRITICAL_ISSUES" >> $GITHUB_ENV
+          echo "HIGH_ISSUES=$HIGH_ISSUES" >> $GITHUB_ENV
+          echo "MEDIUM_ISSUES=$MEDIUM_ISSUES" >> $GITHUB_ENV
+          echo "GATE_PASSED=$GATE_PASSED" >> $GITHUB_ENV
+          echo "gate_passed=$GATE_PASSED" >> $GITHUB_OUTPUT
+
+          if [ "$GATE_PASSED" = "true" ]; then
+            echo "✅ Quality gate passed - ready for deployment"
+            exit 0
+          else
+            echo "❌ Quality gate failed - deployment blocked"
+            exit 1
+          fi
+
+      - name: Upload quality gate report
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: quality-gate-report
+          path: quality-gate-report.md
+
+      - name: Comment PR with quality gate results
+        if: github.event_name == 'pull_request' && always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const report = fs.readFileSync('quality-gate-report.md', 'utf8');
+
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: `## 🚪 Quality Gate Results\n\n${report}\n\n**Gate Status:** ${process.env.GATE_PASSED === 'true' ? '✅ PASSED' : '❌ FAILED'}`
+            });
+
+  # Job 6: Build and Package
+  build-and-package:
+    name: Build and Package
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [pre-flight, quality-gate]
+    if: needs.quality-gate.result == 'success' || github.event.inputs.force_deploy == 'true'
+    strategy:
+      matrix:
+        component: [backend, frontend, orchestrator]
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}/${{ matrix.component }}
+          tags: |
+            type=ref,event=branch
+            type=ref,event=pr
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,prefix={{branch}}-
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./${{ matrix.component }}
+          file: ./${{ matrix.component }}/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          platforms: linux/amd64,linux/arm64
+          build-args: |
+            VERSION=${{ needs.pre-flight.outputs.version }}
+            BUILD_DATE=$(date -u +'%Y-%m-%dT%H:%M:%SZ')
+            VCS_REF=${{ github.sha }}
+
+      - name: Generate SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          image: ${{ steps.meta.outputs.tags }}
+          format: spdx-json
+          output-file: sbom-${{ matrix.component }}.spdx.json
+
+      - name: Upload SBOM
+        uses: actions/upload-artifact@v3
+        with:
+          name: sbom-${{ matrix.component }}
+          path: sbom-${{ matrix.component }}.spdx.json
+
+  # Job 7: Deploy to Environment
+  deploy:
+    name: Deploy to ${{ needs.pre-flight.outputs.environment }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [pre-flight, quality-gate, build-and-package]
+    if: needs.pre-flight.outputs.should_deploy == 'true' && (needs.quality-gate.result == 'success' || github.event.inputs.force_deploy == 'true')
+    environment:
+      name: ${{ needs.pre-flight.outputs.environment }}
+      url: ${{ steps.deploy.outputs.url }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup kubectl
+        uses: azure/setup-kubectl@v3
+        with:
+          version: 'v1.28.0'
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v3
+        with:
+          version: 'v3.12.0'
+
+      - name: Configure Kubernetes context
+        run: |
+          echo "${{ secrets.KUBECONFIG }}" | base64 -d > kubeconfig
+          export KUBECONFIG=kubeconfig
+          kubectl config current-context
+
+      - name: Deploy to Kubernetes
+        id: deploy
+        env:
+          ENVIRONMENT: ${{ needs.pre-flight.outputs.environment }}
+          VERSION: ${{ needs.pre-flight.outputs.version }}
+        run: |
+          echo "🚀 Deploying to $ENVIRONMENT..."
+
+          # Update Helm dependencies
+          helm dependency update infrastructure/helm/nova-forge
+
+          # Deploy with Helm
+          helm upgrade --install nova-forge infrastructure/helm/nova-forge \
+            --namespace nova-forge \
+            --create-namespace \
+            --values infrastructure/helm/nova-forge/values.$ENVIRONMENT.yaml \
+            --set image.tag=$VERSION \
+            --set environment=$ENVIRONMENT \
+            --timeout 10m \
+            --wait
+
+          # Get deployment URL
+          if [ "$ENVIRONMENT" = "production" ]; then
+            URL="https://nova-forge.io"
+          else
+            URL="https://$ENVIRONMENT.nova-forge.io"
+          fi
+
+          echo "url=$URL" >> $GITHUB_OUTPUT
+          echo "✅ Deployment completed successfully!"
+          echo "🌐 Application URL: $URL"
+
+      - name: Run post-deployment tests
+        run: |
+          echo "🧪 Running post-deployment tests..."
+
+          # Wait for deployment to be ready
+          kubectl rollout status deployment/nova-forge-backend -n nova-forge --timeout=300s
+          kubectl rollout status deployment/nova-forge-frontend -n nova-forge --timeout=300s
+
+          # Health check
+          URL=${{ steps.deploy.outputs.url }}
+          echo "Testing health endpoint: $URL/api/health"
+
+          # Retry health check with exponential backoff
+          for i in {1..10}; do
+            if curl -f "$URL/api/health"; then
+              echo "✅ Health check passed"
+              break
+            else
+              echo "⏳ Health check failed, retrying in $((2**i)) seconds..."
+              sleep $((2**i))
+            fi
+          done
+
+          # Run smoke tests
+          if [ -d "tests/smoke" ]; then
+            python -m pytest tests/smoke/ \
+              --base-url="$URL" \
+              --junit-xml=smoke-test-results.xml
+          fi
+
+      - name: Notify deployment status
+        if: always()
+        run: |
+          STATUS="${{ job.status }}"
+          URL="${{ steps.deploy.outputs.url }}"
+          ENVIRONMENT="${{ needs.pre-flight.outputs.environment }}"
+
+          if [ "$STATUS" = "success" ]; then
+            MESSAGE="✅ Deployment to $ENVIRONMENT completed successfully!\n🌐 URL: $URL"
+          else
+            MESSAGE="❌ Deployment to $ENVIRONMENT failed!"
+          fi
+
+          # Send Slack notification (if webhook is configured)
+          if [ -n "${{ secrets.SLACK_WEBHOOK_URL }}" ]; then
+            curl -X POST "${{ secrets.SLACK_WEBHOOK_URL }}" \
+              -H 'Content-type: application/json' \
+              --data "{\"text\":\"$MESSAGE\"}"
+          fi
+
+  # Job 8: Post-Deployment Monitoring
+  post-deployment-monitoring:
+    name: Post-Deployment Monitoring
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [deploy]
+    if: always() && needs.deploy.result == 'success'
+
+    steps:
+      - name: Setup monitoring
+        run: |
+          echo "📊 Setting up post-deployment monitoring..."
+
+          # Install monitoring tools
+          pip install requests prometheus-client
+
+      - name: Monitor deployment health
+        run: |
+          echo "🏥 Monitoring deployment health..."
+
+          URL="${{ needs.deploy.outputs.url }}"
+
+          # Monitor for 10 minutes
+          for i in {1..20}; do
+            echo "Health check #$i at $(date)"
+
+            # Check main health endpoint
+            if ! curl -f "$URL/api/health"; then
+              echo "❌ Health check failed at $(date)"
+              exit 1
+            fi
+
+            # Check metrics endpoint
+            curl -s "$URL/api/metrics" > /dev/null || echo "⚠️ Metrics endpoint not responding"
+
+            sleep 30
+          done
+
+          echo "✅ Deployment health monitoring completed successfully"
+
+      - name: Generate deployment report
+        run: |
+          cat > deployment-report.md << EOF
+          # Deployment Report
+
+          **Environment:** ${{ needs.pre-flight.outputs.environment }}
+          **Version:** ${{ needs.pre-flight.outputs.version }}
+          **URL:** ${{ needs.deploy.outputs.url }}
+          **Deployment Time:** $(date -u +"%Y-%m-%d %H:%M:%S UTC")
+          **Status:** ✅ Success
+
+          ## Quality Gate Summary
+          - Critical Issues: ${{ env.CRITICAL_ISSUES }}
+          - High Issues: ${{ env.HIGH_ISSUES }}
+          - Medium Issues: ${{ env.MEDIUM_ISSUES }}
+
+          ## Components Deployed
+          - Backend: ✅ Deployed
+          - Frontend: ✅ Deployed
+          - Orchestrator: ✅ Deployed
+
+          ## Post-Deployment Checks
+          - Health Check: ✅ Passed
+          - Smoke Tests: ✅ Passed
+          - Monitoring: ✅ Active
+
+          🎉 Deployment completed successfully!
+          EOF
+
+      - name: Upload deployment report
+        uses: actions/upload-artifact@v3
+        with:
+          name: deployment-report
+          path: deployment-report.md

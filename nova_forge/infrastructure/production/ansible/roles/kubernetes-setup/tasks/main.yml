@@ -1,0 +1,131 @@
+# Kubernetes Setup Tasks
+# Configure and validate Kubernetes clusters
+
+---
+- name: Install kubectl
+  get_url:
+    url: "https://dl.k8s.io/release/v{{ kubernetes_version }}.0/bin/linux/amd64/kubectl"
+    dest: /usr/local/bin/kubectl
+    mode: '0755'
+    owner: root
+    group: root
+  become: yes
+
+- name: Install Helm
+  get_url:
+    url: "https://get.helm.sh/helm-v3.12.0-linux-amd64.tar.gz"
+    dest: /tmp/helm.tar.gz
+  register: helm_download
+
+- name: Extract Helm
+  unarchive:
+    src: /tmp/helm.tar.gz
+    dest: /tmp
+    remote_src: yes
+  when: helm_download.changed
+
+- name: Install Helm binary
+  copy:
+    src: /tmp/linux-amd64/helm
+    dest: /usr/local/bin/helm
+    mode: '0755'
+    owner: root
+    group: root
+    remote_src: yes
+  become: yes
+  when: helm_download.changed
+
+- name: Add Helm repositories
+  kubernetes.core.helm_repository:
+    name: "{{ item.name }}"
+    repo_url: "{{ item.url }}"
+  loop:
+    - name: stable
+      url: https://charts.helm.sh/stable
+    - name: prometheus-community
+      url: https://prometheus-community.github.io/helm-charts
+    - name: grafana
+      url: https://grafana.github.io/helm-charts
+    - name: ingress-nginx
+      url: https://kubernetes.github.io/ingress-nginx
+    - name: jetstack
+      url: https://charts.jetstack.io
+
+- name: Update Helm repositories
+  kubernetes.core.helm:
+    name: dummy
+    state: absent
+    update_repo_cache: yes
+
+- name: Create namespaces
+  kubernetes.core.k8s:
+    name: "{{ item.name }}"
+    api_version: v1
+    kind: Namespace
+    state: present
+    definition:
+      metadata:
+        labels: "{{ item.labels }}"
+  loop: "{{ namespaces }}"
+
+- name: Apply Pod Security Standards
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: "{{ item.name }}"
+        labels:
+          pod-security.kubernetes.io/enforce: "{{ security.pod_security_standards.enforce }}"
+          pod-security.kubernetes.io/audit: "{{ security.pod_security_standards.audit }}"
+          pod-security.kubernetes.io/warn: "{{ security.pod_security_standards.warn }}"
+  loop: "{{ namespaces }}"
+  when: security.pod_security_standards is defined
+
+- name: Install cert-manager
+  kubernetes.core.helm:
+    name: cert-manager
+    chart_ref: jetstack/cert-manager
+    release_namespace: cert-manager
+    create_namespace: yes
+    values:
+      installCRDs: true
+      global:
+        leaderElection:
+          namespace: cert-manager
+  when: security.cert_manager.enabled
+
+- name: Create ClusterIssuer for Let's Encrypt
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: cert-manager.io/v1
+      kind: ClusterIssuer
+      metadata:
+        name: letsencrypt-prod
+      spec:
+        acme:
+          server: https://acme-v02.api.letsencrypt.org/directory
+          email: "{{ security.cert_manager.acme_email }}"
+          privateKeySecretRef:
+            name: letsencrypt-prod
+          solvers:
+          - http01:
+              ingress:
+                class: nginx
+  when: security.cert_manager.enabled
+
+- name: Verify cluster connectivity
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Node
+  register: cluster_nodes
+
+- name: Display cluster information
+  debug:
+    msg: |
+      Cluster setup completed successfully
+      Total nodes: {{ cluster_nodes.resources | length }}
+      Namespaces created: {{ namespaces | length }}
+      cert-manager installed: {{ security.cert_manager.enabled }}

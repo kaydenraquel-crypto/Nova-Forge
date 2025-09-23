@@ -1,0 +1,368 @@
+# Falco Rules for Nova Forge Runtime Security Monitoring
+# Security Engineering Agent - Critical Security Fixes Phase 3 Prep
+# Custom security rules for detecting threats and policy violations
+
+# =============================================================================
+# Nova Forge Specific Security Rules
+# =============================================================================
+
+# Detect unauthorized process execution in Nova Forge containers
+- rule: Unauthorized Process in Nova Forge Container
+  desc: Detect potentially malicious processes in Nova Forge application containers
+  condition: >
+    spawned_process and
+    container and
+    k8s_ns in (nova-forge, nova-forge-staging, nova-forge-dev) and
+    container.image.repository contains "nova-forge" and
+    not proc.name in (node, npm, python3, python, java, postgres, redis-server, nginx, sh, bash, sleep, tail, cat, ls, ps, grep, curl, wget)
+  output: >
+    Unauthorized process started in Nova Forge container
+    (user=%user.name command=%proc.cmdline container_id=%container.id
+    container_name=%container.name image=%container.image.repository:%container.image.tag
+    k8s_ns=%k8s.ns.name k8s_pod=%k8s.pod.name)
+  priority: HIGH
+  tags: [nova-forge, container, process, runtime]
+
+# Detect privilege escalation attempts
+- rule: Nova Forge Privilege Escalation Attempt
+  desc: Detect attempts to escalate privileges in Nova Forge environments
+  condition: >
+    spawned_process and
+    container and
+    k8s_ns in (nova-forge, nova-forge-staging, nova-forge-dev) and
+    ((proc.name in (sudo, su, passwd, usermod, chsh, chfn)) or
+     (proc.cmdline contains "chmod +s") or
+     (proc.cmdline contains "setuid") or
+     (proc.cmdline contains "setgid"))
+  output: >
+    Privilege escalation attempt detected in Nova Forge
+    (user=%user.name command=%proc.cmdline container_id=%container.id
+    container_name=%container.name image=%container.image.repository k8s_ns=%k8s.ns.name)
+  priority: CRITICAL
+  tags: [nova-forge, privilege-escalation, security]
+
+# Detect file system changes in read-only containers
+- rule: Write to Read-Only Filesystem in Nova Forge
+  desc: Detect write attempts to read-only filesystem in Nova Forge containers
+  condition: >
+    open_write and
+    container and
+    k8s_ns in (nova-forge, nova-forge-staging, nova-forge-dev) and
+    fd.name startswith "/" and
+    not fd.name startswith "/tmp" and
+    not fd.name startswith "/var/tmp" and
+    not fd.name startswith "/dev" and
+    not fd.name startswith "/proc" and
+    not fd.name startswith "/sys" and
+    not fd.name startswith "/app/logs" and
+    not fd.name startswith "/app/cache"
+  output: >
+    Write attempt to read-only filesystem in Nova Forge
+    (file=%fd.name user=%user.name command=%proc.cmdline container_id=%container.id
+    container_name=%container.name k8s_pod=%k8s.pod.name)
+  priority: MEDIUM
+  tags: [nova-forge, filesystem, security, container]
+
+# Detect network connections to suspicious destinations
+- rule: Nova Forge Suspicious Network Connection
+  desc: Detect suspicious outbound network connections from Nova Forge containers
+  condition: >
+    outbound and
+    container and
+    k8s_ns in (nova-forge, nova-forge-staging, nova-forge-dev) and
+    not fd.sip in (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16) and
+    not fd.sip.name in (api.github.com, registry.npmjs.org, pypi.org, dl.google.com,
+                        amazonaws.com, googleapis.com, microsoftonline.com) and
+    not proc.name in (curl, wget, npm, pip, pip3, apt-get, yum)
+  output: >
+    Suspicious outbound connection from Nova Forge container
+    (connection=%fd.sip:%fd.sport->%fd.cip:%fd.cport user=%user.name
+    command=%proc.cmdline container_id=%container.id container_name=%container.name)
+  priority: MEDIUM
+  tags: [nova-forge, network, security]
+
+# Detect sensitive file access
+- rule: Nova Forge Sensitive File Access
+  desc: Detect access to sensitive files in Nova Forge containers
+  condition: >
+    open_read and
+    container and
+    k8s_ns in (nova-forge, nova-forge-staging, nova-forge-dev) and
+    (fd.name contains "password" or
+     fd.name contains "secret" or
+     fd.name contains "key" or
+     fd.name contains ".env" or
+     fd.name contains "config" or
+     fd.name in (/etc/passwd, /etc/shadow, /etc/group, /etc/hosts, /root/.ssh/id_rsa))
+  output: >
+    Sensitive file accessed in Nova Forge container
+    (file=%fd.name user=%user.name command=%proc.cmdline container_id=%container.id
+    container_name=%container.name k8s_pod=%k8s.pod.name)
+  priority: HIGH
+  tags: [nova-forge, file-access, secrets, security]
+
+# Detect container escape attempts
+- rule: Nova Forge Container Escape Attempt
+  desc: Detect potential container escape attempts in Nova Forge environments
+  condition: >
+    spawned_process and
+    container and
+    k8s_ns in (nova-forge, nova-forge-staging, nova-forge-dev) and
+    (proc.cmdline contains "docker" or
+     proc.cmdline contains "runc" or
+     proc.cmdline contains "ctr" or
+     proc.cmdline contains "/var/run/docker.sock" or
+     proc.cmdline contains "nsenter" or
+     proc.cmdline contains "unshare")
+  output: >
+    Container escape attempt detected in Nova Forge
+    (user=%user.name command=%proc.cmdline container_id=%container.id
+    container_name=%container.name k8s_pod=%k8s.pod.name)
+  priority: CRITICAL
+  tags: [nova-forge, container-escape, security]
+
+# Detect cryptocurrency mining activities
+- rule: Nova Forge Cryptocurrency Mining
+  desc: Detect potential cryptocurrency mining in Nova Forge containers
+  condition: >
+    spawned_process and
+    container and
+    k8s_ns in (nova-forge, nova-forge-staging, nova-forge-dev) and
+    (proc.name in (xmrig, cpuminer, ccminer, cgminer, bfgminer, ethminer, claymore) or
+     proc.cmdline contains "stratum+" or
+     proc.cmdline contains "cryptonight" or
+     proc.cmdline contains "ethash" or
+     proc.cmdline contains "equihash")
+  output: >
+    Cryptocurrency mining detected in Nova Forge container
+    (user=%user.name command=%proc.cmdline container_id=%container.id
+    container_name=%container.name k8s_pod=%k8s.pod.name)
+  priority: CRITICAL
+  tags: [nova-forge, cryptocurrency, malware, security]
+
+# Detect unusual binary execution
+- rule: Nova Forge Unusual Binary Execution
+  desc: Detect execution of unusual binaries in Nova Forge containers
+  condition: >
+    spawned_process and
+    container and
+    k8s_ns in (nova-forge, nova-forge-staging, nova-forge-dev) and
+    (proc.name startswith "." or
+     proc.name contains "/tmp/" or
+     proc.name contains "/var/tmp/" or
+     proc.exepath startswith "/tmp" or
+     proc.exepath startswith "/var/tmp")
+  output: >
+    Unusual binary execution in Nova Forge container
+    (user=%user.name command=%proc.cmdline binary=%proc.exepath container_id=%container.id
+    container_name=%container.name k8s_pod=%k8s.pod.name)
+  priority: HIGH
+  tags: [nova-forge, binary-execution, security]
+
+# =============================================================================
+# Kubernetes Security Rules
+# =============================================================================
+
+# Detect privileged container creation
+- rule: Nova Forge Privileged Container Created
+  desc: Detect creation of privileged containers in Nova Forge namespaces
+  condition: >
+    jevt and k8s_audit and
+    ka.verb in (create, update) and
+    ka.target.resource=pods and
+    k8s_ns in (nova-forge, nova-forge-staging, nova-forge-dev) and
+    ka.req.pod.spec.securityContext.privileged=true
+  output: >
+    Privileged container created in Nova Forge
+    (user=%ka.user.name verb=%ka.verb target=%ka.target.name
+    k8s_ns=%k8s.ns.name privileged=%ka.req.pod.spec.securityContext.privileged)
+  priority: CRITICAL
+  tags: [nova-forge, kubernetes, privileged, security]
+
+# Detect hostNetwork usage
+- rule: Nova Forge Host Network Usage
+  desc: Detect containers using host network in Nova Forge namespaces
+  condition: >
+    jevt and k8s_audit and
+    ka.verb in (create, update) and
+    ka.target.resource=pods and
+    k8s_ns in (nova-forge, nova-forge-staging, nova-forge-dev) and
+    ka.req.pod.spec.hostNetwork=true
+  output: >
+    Container using host network in Nova Forge
+    (user=%ka.user.name verb=%ka.verb target=%ka.target.name
+    k8s_ns=%k8s.ns.name hostNetwork=%ka.req.pod.spec.hostNetwork)
+  priority: HIGH
+  tags: [nova-forge, kubernetes, host-network, security]
+
+# Detect service account token mounting
+- rule: Nova Forge Service Account Token Mount
+  desc: Detect automatic service account token mounting in Nova Forge
+  condition: >
+    jevt and k8s_audit and
+    ka.verb in (create, update) and
+    ka.target.resource=pods and
+    k8s_ns in (nova-forge, nova-forge-staging, nova-forge-dev) and
+    ka.req.pod.spec.automountServiceAccountToken=true
+  output: >
+    Service account token automatically mounted in Nova Forge
+    (user=%ka.user.name verb=%ka.verb target=%ka.target.name
+    k8s_ns=%k8s.ns.name automount=%ka.req.pod.spec.automountServiceAccountToken)
+  priority: MEDIUM
+  tags: [nova-forge, kubernetes, service-account, security]
+
+# =============================================================================
+# File System Security Rules
+# =============================================================================
+
+# Detect changes to critical system files
+- rule: Nova Forge Critical System File Modification
+  desc: Detect modifications to critical system files in Nova Forge containers
+  condition: >
+    modify and
+    container and
+    k8s_ns in (nova-forge, nova-forge-staging, nova-forge-dev) and
+    fd.name in (/etc/passwd, /etc/shadow, /etc/group, /etc/sudoers,
+                /etc/ssh/sshd_config, /etc/hosts, /etc/hostname)
+  output: >
+    Critical system file modified in Nova Forge container
+    (file=%fd.name user=%user.name command=%proc.cmdline container_id=%container.id
+    container_name=%container.name k8s_pod=%k8s.pod.name)
+  priority: CRITICAL
+  tags: [nova-forge, filesystem, system-files, security]
+
+# Detect package manager usage
+- rule: Nova Forge Package Manager Usage
+  desc: Detect package manager usage in Nova Forge runtime containers
+  condition: >
+    spawned_process and
+    container and
+    k8s_ns in (nova-forge, nova-forge-staging, nova-forge-dev) and
+    proc.name in (apt, apt-get, yum, dnf, pip, pip3, npm, yarn, gem) and
+    not container.image.repository contains "build" and
+    not container.image.repository contains "dev"
+  output: >
+    Package manager used in Nova Forge runtime container
+    (user=%user.name command=%proc.cmdline container_id=%container.id
+    container_name=%container.name image=%container.image.repository k8s_pod=%k8s.pod.name)
+  priority: MEDIUM
+  tags: [nova-forge, package-manager, runtime, security]
+
+# =============================================================================
+# Network Security Rules
+# =============================================================================
+
+# Detect unusual listening ports
+- rule: Nova Forge Unusual Port Listening
+  desc: Detect processes listening on unusual ports in Nova Forge containers
+  condition: >
+    listen and
+    container and
+    k8s_ns in (nova-forge, nova-forge-staging, nova-forge-dev) and
+    fd.sport not in (80, 443, 8080, 8443, 3000, 5000, 5432, 6379, 9090, 9093, 9100)
+  output: >
+    Process listening on unusual port in Nova Forge container
+    (port=%fd.sport user=%user.name command=%proc.cmdline container_id=%container.id
+    container_name=%container.name k8s_pod=%k8s.pod.name)
+  priority: MEDIUM
+  tags: [nova-forge, network, ports, security]
+
+# =============================================================================
+# Compliance and Audit Rules
+# =============================================================================
+
+# Detect user creation or modification
+- rule: Nova Forge User Account Changes
+  desc: Detect user account creation or modification in Nova Forge containers
+  condition: >
+    spawned_process and
+    container and
+    k8s_ns in (nova-forge, nova-forge-staging, nova-forge-dev) and
+    proc.name in (useradd, usermod, userdel, passwd, chpasswd)
+  output: >
+    User account modification in Nova Forge container
+    (user=%user.name command=%proc.cmdline container_id=%container.id
+    container_name=%container.name k8s_pod=%k8s.pod.name)
+  priority: HIGH
+  tags: [nova-forge, user-management, audit, security]
+
+# Detect cron job modifications
+- rule: Nova Forge Cron Job Modification
+  desc: Detect cron job modifications in Nova Forge containers
+  condition: >
+    modify and
+    container and
+    k8s_ns in (nova-forge, nova-forge-staging, nova-forge-dev) and
+    (fd.name startswith "/var/spool/cron" or
+     fd.name startswith "/etc/cron" or
+     fd.name = "/etc/crontab")
+  output: >
+    Cron job modified in Nova Forge container
+    (file=%fd.name user=%user.name command=%proc.cmdline container_id=%container.id
+    container_name=%container.name k8s_pod=%k8s.pod.name)
+  priority: HIGH
+  tags: [nova-forge, cron, persistence, security]
+
+# =============================================================================
+# Exception Rules (Whitelist legitimate activities)
+# =============================================================================
+
+# Allow legitimate health check processes
+- rule: Nova Forge Health Check Exception
+  desc: Allow legitimate health check processes
+  condition: >
+    spawned_process and
+    container and
+    k8s_ns in (nova-forge, nova-forge-staging, nova-forge-dev) and
+    (proc.cmdline contains "/health" or
+     proc.cmdline contains "/ready" or
+     proc.cmdline contains "/metrics" or
+     proc.cmdline contains "health-check")
+  output: ""
+  priority: NONE
+  tags: [nova-forge, health-check, exception]
+
+# Allow legitimate log rotation
+- rule: Nova Forge Log Rotation Exception
+  desc: Allow legitimate log rotation activities
+  condition: >
+    modify and
+    container and
+    k8s_ns in (nova-forge, nova-forge-staging, nova-forge-dev) and
+    (fd.name startswith "/app/logs/" or
+     fd.name startswith "/var/log/" or
+     proc.name in (logrotate, logger))
+  output: ""
+  priority: NONE
+  tags: [nova-forge, logging, exception]
+
+# =============================================================================
+# Macro Definitions
+# =============================================================================
+
+# Define Nova Forge container images
+- macro: nova_forge_images
+  condition: >
+    (container.image.repository startswith "nova-forge/" or
+     container.image.repository startswith "gcr.io/nova-forge/" or
+     container.image.repository startswith "nova-forge.azurecr.io/" or
+     container.image.repository startswith "ghcr.io/nova-forge/")
+
+# Define Nova Forge namespaces
+- macro: nova_forge_namespaces
+  condition: k8s_ns in (nova-forge, nova-forge-staging, nova-forge-dev, nova-forge-system)
+
+# Define allowed system processes
+- macro: allowed_system_processes
+  condition: >
+    proc.name in (systemd, systemd-resolved, systemd-timesyncd, dbus,
+                  NetworkManager, chronyd, sshd, rsyslog, cron)
+
+# Define sensitive directories
+- macro: sensitive_directories
+  condition: >
+    fd.name startswith "/etc/" or
+    fd.name startswith "/root/" or
+    fd.name startswith "/var/lib/" or
+    fd.name startswith "/usr/local/bin/" or
+    fd.name startswith "/opt/"

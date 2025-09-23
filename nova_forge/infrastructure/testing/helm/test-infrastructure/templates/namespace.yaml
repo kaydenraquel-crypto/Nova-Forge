@@ -1,0 +1,31 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ .Values.testExecutor.namespace | default "nova-forge-testing" }}
+  labels:
+    name: {{ .Values.testExecutor.namespace | default "nova-forge-testing" }}
+    component: testing
+    managed-by: helm
+    {{- include "test-infrastructure.labels" . | nindent 4 }}
+  annotations:
+    description: "Nova Forge testing environment with isolated resources"
+{{- if .Values.testEnvironments.enabled }}
+---
+{{- range $i, $e := until (int .Values.testEnvironments.count) }}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ $.Values.testEnvironments.namespacePrefix }}-{{ add $i 1 }}
+  labels:
+    name: {{ $.Values.testEnvironments.namespacePrefix }}-{{ add $i 1 }}
+    component: test-environment
+    environment-type: isolated
+    managed-by: helm
+    {{- include "test-infrastructure.labels" $ | nindent 4 }}
+  annotations:
+    description: "Isolated test environment {{ add $i 1 }}"
+    test-env-id: "env-{{ add $i 1 }}"
+    max-duration: "3600"
+---
+{{- end }}
+{{- end }}

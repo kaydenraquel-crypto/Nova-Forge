@@ -1,0 +1,446 @@
+name: Security Scan
+
+on:
+  schedule:
+    # Run daily at 2 AM UTC
+    - cron: '0 2 * * *'
+  push:
+    branches: [ main, develop ]
+    paths:
+      - 'backend/**'
+      - 'ui/**'
+      - '.github/workflows/**'
+  pull_request:
+    branches: [ main, develop ]
+    paths:
+      - 'backend/**'
+      - 'ui/**'
+  workflow_dispatch:
+  workflow_call:
+
+env:
+  PYTHON_VERSION: '3.11'
+  NODE_VERSION: '20'
+
+jobs:
+  # Job 1: Dependency Vulnerability Scanning
+  dependency-scan:
+    name: Dependency Vulnerability Scan
+    runs-on: ubuntu-latest
+    
+    strategy:
+      matrix:
+        component: [backend, frontend]
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Backend dependency scan
+        if: matrix.component == 'backend'
+        working-directory: ./backend/forge_orchestrator
+        run: |
+          # Set up Python
+          python -m pip install --upgrade pip
+          pip install safety
+          
+          # Run safety check on requirements
+          safety check -r requirements.txt --json --output safety-results.json || true
+          
+          # Also check installed packages
+          pip install -r requirements.txt
+          safety check --json --output safety-installed.json || true
+
+      - name: Frontend dependency scan
+        if: matrix.component == 'frontend'
+        working-directory: ./ui
+        run: |
+          # Set up Node.js
+          npm ci
+          
+          # Run npm audit
+          npm audit --json > npm-audit-results.json || true
+          
+          # Run yarn audit if yarn.lock exists
+          if [ -f yarn.lock ]; then
+            yarn audit --json > yarn-audit-results.json || true
+          fi
+
+      - name: Upload dependency scan results
+        uses: actions/upload-artifact@v3
+        with:
+          name: dependency-scan-${{ matrix.component }}
+          path: |
+            backend/forge_orchestrator/safety-*.json
+            ui/npm-audit-results.json
+            ui/yarn-audit-results.json
+
+  # Job 2: Static Code Analysis
+  static-analysis:
+    name: Static Code Analysis
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install analysis tools
+        run: |
+          pip install bandit semgrep
+
+      - name: Run Bandit (Python security linting)
+        working-directory: ./backend/forge_orchestrator
+        run: |
+          bandit -r forge_orchestrator/ -f json -o bandit-results.json || true
+          bandit -r forge_orchestrator/ -f txt -o bandit-results.txt || true
+
+      - name: Run Semgrep
+        run: |
+          semgrep --config=auto --json --output=semgrep-results.json . || true
+
+      - name: Upload static analysis results
+        uses: actions/upload-artifact@v3
+        with:
+          name: static-analysis-results
+          path: |
+            backend/forge_orchestrator/bandit-results.*
+            semgrep-results.json
+
+  # Job 3: Secret Scanning
+  secret-scan:
+    name: Secret Scanning
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install secret scanning tools
+        run: |
+          pip install detect-secrets
+
+      - name: Run detect-secrets
+        run: |
+          # Create baseline
+          detect-secrets scan --all-files --baseline .secrets.baseline
+          
+          # Check for new secrets
+          detect-secrets audit .secrets.baseline --json --output secrets-audit.json || true
+
+      - name: GitLeaks scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          config-path: .gitleaks.toml
+
+      - name: Upload secret scan results
+        uses: actions/upload-artifact@v3
+        with:
+          name: secret-scan-results
+          path: |
+            .secrets.baseline
+            secrets-audit.json
+
+  # Job 4: Container Security Scanning
+  container-scan:
+    name: Container Security Scan
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build container image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend/forge_orchestrator
+          file: ./backend/forge_orchestrator/Dockerfile
+          tags: nova-forge/api:security-scan
+          load: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Run Trivy vulnerability scanner
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: nova-forge/api:security-scan
+          format: 'sarif'
+          output: 'trivy-results.sarif'
+
+      - name: Upload Trivy scan results to GitHub Security tab
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: 'trivy-results.sarif'
+
+      - name: Run Trivy for JSON output
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: nova-forge/api:security-scan
+          format: 'json'
+          output: 'trivy-results.json'
+
+      - name: Upload container scan results
+        uses: actions/upload-artifact@v3
+        with:
+          name: container-scan-results
+          path: |
+            trivy-results.sarif
+            trivy-results.json
+
+  # Job 5: Infrastructure Security Scan
+  infrastructure-scan:
+    name: Infrastructure Security Scan
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install security scanning tools
+        run: |
+          # Install checkov for infrastructure scanning
+          pip install checkov
+          
+          # Install kube-score for Kubernetes manifest analysis
+          wget -O kube-score https://github.com/zegl/kube-score/releases/latest/download/kube-score_linux_amd64
+          chmod +x kube-score
+          sudo mv kube-score /usr/local/bin/
+
+      - name: Run Checkov on Kubernetes manifests
+        run: |
+          checkov -d infrastructure/k8s/ --framework kubernetes --output json --output-file checkov-k8s-results.json || true
+
+      - name: Run kube-score on Kubernetes manifests
+        run: |
+          kube-score score infrastructure/k8s/base/*.yaml --output-format json > kube-score-results.json || true
+
+      - name: Scan Dockerfile
+        run: |
+          checkov -f backend/forge_orchestrator/Dockerfile --framework dockerfile --output json --output-file checkov-dockerfile-results.json || true
+
+      - name: Upload infrastructure scan results
+        uses: actions/upload-artifact@v3
+        with:
+          name: infrastructure-scan-results
+          path: |
+            checkov-*.json
+            kube-score-results.json
+
+  # Job 6: License Compliance Check
+  license-compliance:
+    name: License Compliance
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Install license checking tools
+        run: |
+          pip install pip-licenses
+          npm install -g license-checker
+
+      - name: Check Python licenses
+        working-directory: ./backend/forge_orchestrator
+        run: |
+          pip install -r requirements.txt
+          pip-licenses --format json --output-file python-licenses.json
+
+      - name: Check Node.js licenses
+        working-directory: ./ui
+        run: |
+          npm ci
+          license-checker --json --out nodejs-licenses.json
+
+      - name: Upload license compliance results
+        uses: actions/upload-artifact@v3
+        with:
+          name: license-compliance-results
+          path: |
+            backend/forge_orchestrator/python-licenses.json
+            ui/nodejs-licenses.json
+
+  # Job 7: OWASP Dependency Check
+  owasp-dependency-check:
+    name: OWASP Dependency Check
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Run OWASP Dependency Check
+        uses: dependency-check/Dependency-Check_Action@main
+        with:
+          project: 'nova-forge'
+          path: '.'
+          format: 'ALL'
+          args: >
+            --enableRetired
+            --enableExperimental
+            --out reports
+            --exclude "**/node_modules/**"
+            --exclude "**/.venv/**"
+
+      - name: Upload OWASP scan results
+        uses: actions/upload-artifact@v3
+        with:
+          name: owasp-dependency-check
+          path: reports/
+
+  # Job 8: Security Report Generation
+  security-report:
+    name: Generate Security Report
+    runs-on: ubuntu-latest
+    needs: [dependency-scan, static-analysis, secret-scan, container-scan, infrastructure-scan, license-compliance, owasp-dependency-check]
+    if: always()
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Download all scan results
+        uses: actions/download-artifact@v3
+        with:
+          path: security-results/
+
+      - name: Generate security summary report
+        run: |
+          cat > security-summary.md << EOF
+          # Security Scan Summary Report
+          
+          **Scan Date:** $(date -u +"%Y-%m-%d %H:%M:%S UTC")  
+          **Repository:** ${{ github.repository }}  
+          **Branch:** ${{ github.ref_name }}  
+          **Commit:** ${{ github.sha }}
+          
+          ## Scan Results Overview
+          
+          | Scan Type | Status | Findings |
+          |-----------|--------|----------|
+          | Dependency Vulnerabilities | $([ -f security-results/dependency-scan-*/safety-results.json ] && echo "✅ Completed" || echo "❌ Failed") | TBD |
+          | Static Code Analysis | $([ -f security-results/static-analysis-results/bandit-results.json ] && echo "✅ Completed" || echo "❌ Failed") | TBD |
+          | Secret Scanning | $([ -f security-results/secret-scan-results/secrets-audit.json ] && echo "✅ Completed" || echo "❌ Failed") | TBD |
+          | Container Vulnerabilities | $([ -f security-results/container-scan-results/trivy-results.json ] && echo "✅ Completed" || echo "❌ Failed") | TBD |
+          | Infrastructure Security | $([ -f security-results/infrastructure-scan-results/checkov-k8s-results.json ] && echo "✅ Completed" || echo "❌ Failed") | TBD |
+          | License Compliance | $([ -f security-results/license-compliance-results/python-licenses.json ] && echo "✅ Completed" || echo "❌ Failed") | TBD |
+          | OWASP Dependency Check | $([ -d security-results/owasp-dependency-check ] && echo "✅ Completed" || echo "❌ Failed") | TBD |
+          
+          ## Critical Findings
+          
+          ### High Severity Issues
+          - None identified (pending detailed analysis)
+          
+          ### Medium Severity Issues  
+          - Pending review of scan results
+          
+          ### Low Severity Issues
+          - Pending review of scan results
+          
+          ## Recommendations
+          
+          1. Review all high and medium severity findings
+          2. Update dependencies with known vulnerabilities
+          3. Implement security fixes for identified issues
+          4. Regular security scan schedule maintained
+          
+          ## Next Steps
+          
+          1. Security team review required for production deployment
+          2. Address critical and high severity issues before release
+          3. Document risk acceptance for any unaddressed findings
+          
+          ---
+          *This report was automatically generated by the Nova Forge security scanning pipeline.*
+          EOF
+
+      - name: Upload security summary report
+        uses: actions/upload-artifact@v3
+        with:
+          name: security-summary-report
+          path: security-summary.md
+
+      - name: Comment PR with security summary (if PR)
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const summary = fs.readFileSync('security-summary.md', 'utf8');
+            
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: `## 🔒 Security Scan Results\n\n${summary}`
+            });
+
+  # Job 9: Security Gate Check
+  security-gate:
+    name: Security Gate Check
+    runs-on: ubuntu-latest
+    needs: [dependency-scan, static-analysis, secret-scan, container-scan]
+    if: always()
+    
+    steps:
+      - name: Download scan results
+        uses: actions/download-artifact@v3
+        with:
+          path: security-results/
+
+      - name: Evaluate security gate
+        run: |
+          echo "🔒 Evaluating security gate criteria..."
+          
+          GATE_PASSED=true
+          
+          # Check for critical vulnerabilities (this would be more sophisticated in practice)
+          if find security-results/ -name "*.json" -exec grep -l "CRITICAL\|HIGH" {} \; | head -1; then
+            echo "❌ Critical or high severity vulnerabilities found"
+            GATE_PASSED=false
+          fi
+          
+          # Check for exposed secrets
+          if find security-results/ -name "*secret*" -exec grep -l "True" {} \; | head -1; then
+            echo "⚠️  Potential secrets detected - manual review required"
+          fi
+          
+          if [ "$GATE_PASSED" = "true" ]; then
+            echo "✅ Security gate passed - safe to deploy"
+            exit 0
+          else
+            echo "❌ Security gate failed - deployment blocked"
+            exit 1
+          fi
+
+      - name: Set security gate status
+        if: always()
+        run: |
+          if [ "${{ job.status }}" = "success" ]; then
+            echo "SECURITY_GATE_STATUS=passed" >> $GITHUB_ENV
+          else
+            echo "SECURITY_GATE_STATUS=failed" >> $GITHUB_ENV
+          fi

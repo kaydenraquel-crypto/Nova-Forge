@@ -1,0 +1,70 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: nova-forge-dev
+  namespace: argocd
+  labels:
+    environment: development
+  annotations:
+    description: "Nova Forge Development Environment Project"
+spec:
+  description: Development environment for Nova Forge application
+
+  # Source repositories
+  sourceRepos:
+    - https://github.com/nova-forge/nova-forge
+    - https://github.com/nova-forge/nova-forge-config
+    - https://charts.bitnami.com/bitnami  # For PostgreSQL, Redis dependencies
+
+  # Destination clusters and namespaces
+  destinations:
+    - namespace: nova-dev
+      server: https://kubernetes.default.svc
+    - namespace: nova-dev-*  # Allow feature branch namespaces
+      server: https://kubernetes.default.svc
+
+  # Cluster resource whitelist
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+    - group: rbac.authorization.k8s.io
+      kind: ClusterRole
+    - group: rbac.authorization.k8s.io
+      kind: ClusterRoleBinding
+
+  # Namespace resource whitelist - allow all for dev
+  namespaceResourceWhitelist:
+    - group: "*"
+      kind: "*"
+
+  # Roles
+  roles:
+    # Developer role - full access to dev
+    - name: developer
+      policies:
+        - p, proj:nova-forge-dev:developer, applications, *, nova-forge-dev/*, allow
+        - p, proj:nova-forge-dev:developer, repositories, *, *, allow
+      groups:
+        - nova-forge:developers
+
+    # Viewer role - read-only access
+    - name: viewer
+      policies:
+        - p, proj:nova-forge-dev:viewer, applications, get, nova-forge-dev/*, allow
+        - p, proj:nova-forge-dev:viewer, applications, list, nova-forge-dev/*, allow
+      groups:
+        - nova-forge:viewers
+
+  # Sync windows - no restrictions for dev
+  syncWindows: []
+
+  # Allow creating namespaces
+  namespaceResourceBlacklist: []
+
+  # Orphaned resources monitoring
+  orphanedResources:
+    warn: true
+    ignore:
+      - group: ""
+        kind: ConfigMap
+        name: "kube-root-ca.crt"

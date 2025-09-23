@@ -1,0 +1,388 @@
+# Pod Security Standards for Nova Forge
+# Security Engineering Agent - Critical Security Fixes Phase 3 Prep
+# Implements Kubernetes Pod Security Standards (PSS) with restricted profile
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nova-forge
+  labels:
+    # Pod Security Standards enforcement
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+    # Additional security labels
+    security.nova-forge/tier: production
+    security.nova-forge/compliance: required
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nova-forge-staging
+  labels:
+    # Slightly relaxed for staging but still secure
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+    security.nova-forge/tier: staging
+    security.nova-forge/compliance: required
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nova-forge-dev
+  labels:
+    # Development environment with warnings
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+    security.nova-forge/tier: development
+    security.nova-forge/compliance: optional
+---
+# Pod Security Policy for Legacy Support (if needed)
+apiVersion: policy/v1beta1
+kind: PodSecurityPolicy
+metadata:
+  name: nova-forge-restricted
+  annotations:
+    seccomp.security.alpha.kubernetes.io/allowedProfileNames: 'runtime/default'
+    apparmor.security.beta.kubernetes.io/allowedProfileNames: 'runtime/default'
+    seccomp.security.alpha.kubernetes.io/defaultProfileName: 'runtime/default'
+    apparmor.security.beta.kubernetes.io/defaultProfileName: 'runtime/default'
+spec:
+  # Privileged containers are not allowed
+  privileged: false
+
+  # Containers must not run as root
+  runAsUser:
+    rule: 'MustRunAsNonRoot'
+
+  # Containers must run with a non-root group
+  runAsGroup:
+    rule: 'MustRunAs'
+    ranges:
+      - min: 1000
+        max: 65535
+
+  # Containers must run with a non-root filesystem group
+  fsGroup:
+    rule: 'MustRunAs'
+    ranges:
+      - min: 1000
+        max: 65535
+
+  # Supplemental groups must be non-root
+  supplementalGroups:
+    rule: 'MustRunAs'
+    ranges:
+      - min: 1000
+        max: 65535
+
+  # SELinux context must be defined
+  seLinux:
+    rule: 'RunAsAny'
+
+  # Volumes allowed
+  volumes:
+    - 'configMap'
+    - 'emptyDir'
+    - 'projected'
+    - 'secret'
+    - 'downwardAPI'
+    - 'persistentVolumeClaim'
+    - 'csi'
+
+  # Host network/ports not allowed
+  hostNetwork: false
+  hostIPC: false
+  hostPID: false
+  hostPorts:
+    - min: 0
+      max: 0
+
+  # Capabilities restrictions
+  allowedCapabilities: []
+  defaultAddCapabilities: []
+  requiredDropCapabilities:
+    - 'ALL'
+
+  # No privilege escalation
+  allowPrivilegeEscalation: false
+  defaultAllowPrivilegeEscalation: false
+
+  # Read-only root filesystem recommended
+  readOnlyRootFilesystem: false  # Set to true once all apps support it
+
+  # Forbidden sysctls
+  forbiddenSysctls:
+    - '*'
+
+  # Allowed unsafe sysctls (none)
+  allowedUnsafeSysctls: []
+---
+# ClusterRole for PSP usage
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: nova-forge-psp-restricted
+rules:
+- apiGroups: ['policy']
+  resources: ['podsecuritypolicies']
+  verbs: ['use']
+  resourceNames:
+  - nova-forge-restricted
+---
+# ClusterRoleBinding for service accounts
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: nova-forge-psp-restricted
+roleRef:
+  kind: ClusterRole
+  name: nova-forge-psp-restricted
+  apiGroup: rbac.authorization.k8s.io
+subjects:
+- kind: ServiceAccount
+  name: default
+  namespace: nova-forge
+- kind: ServiceAccount
+  name: default
+  namespace: nova-forge-staging
+- kind: ServiceAccount
+  name: default
+  namespace: nova-forge-dev
+# Add other service accounts as needed
+---
+# OPA Gatekeeper ConstraintTemplate for additional security
+apiVersion: templates.gatekeeper.sh/v1beta1
+kind: ConstraintTemplate
+metadata:
+  name: novaforgerestricted
+  annotations:
+    description: "Nova Forge security restrictions"
+spec:
+  crd:
+    spec:
+      names:
+        kind: NovaForgeRestricted
+      validation:
+        type: object
+        properties:
+          exemptImages:
+            type: array
+            items:
+              type: string
+          allowedRegistries:
+            type: array
+            items:
+              type: string
+  targets:
+    - target: admission.k8s.gatekeeper.sh
+      rego: |
+        package novaforgerestricted
+
+        violation[{"msg": msg}] {
+          # Deny if container runs as root (UID 0)
+          input.review.object.spec.securityContext.runAsUser == 0
+          msg := "Container must not run as root user (UID 0)"
+        }
+
+        violation[{"msg": msg}] {
+          # Deny if any container runs as root
+          container := input.review.object.spec.containers[_]
+          container.securityContext.runAsUser == 0
+          msg := sprintf("Container %v must not run as root user (UID 0)", [container.name])
+        }
+
+        violation[{"msg": msg}] {
+          # Deny privileged containers
+          container := input.review.object.spec.containers[_]
+          container.securityContext.privileged == true
+          msg := sprintf("Container %v must not be privileged", [container.name])
+        }
+
+        violation[{"msg": msg}] {
+          # Deny containers with privilege escalation
+          container := input.review.object.spec.containers[_]
+          container.securityContext.allowPrivilegeEscalation == true
+          msg := sprintf("Container %v must not allow privilege escalation", [container.name])
+        }
+
+        violation[{"msg": msg}] {
+          # Require seccomp profile
+          not input.review.object.spec.securityContext.seccompProfile
+          msg := "Pod must specify seccomp profile"
+        }
+
+        violation[{"msg": msg}] {
+          # Deny if using disallowed registries
+          container := input.review.object.spec.containers[_]
+          image := container.image
+          not allowed_registry(image)
+          msg := sprintf("Container %v uses disallowed registry in image %v", [container.name, image])
+        }
+
+        allowed_registry(image) {
+          allowed := input.parameters.allowedRegistries[_]
+          startswith(image, allowed)
+        }
+
+        # Default to allowing if no registry restrictions
+        allowed_registry(_) {
+          count(input.parameters.allowedRegistries) == 0
+        }
+---
+# Gatekeeper Constraint using the template
+apiVersion: constraints.gatekeeper.sh/v1beta1
+kind: NovaForgeRestricted
+metadata:
+  name: nova-forge-security-restrictions
+spec:
+  match:
+    kinds:
+      - apiGroups: [""]
+        kinds: ["Pod"]
+    namespaces: ["nova-forge", "nova-forge-staging", "nova-forge-dev"]
+  parameters:
+    allowedRegistries:
+      - "gcr.io/nova-forge"
+      - "nova-forge.azurecr.io"
+      - "registry.hub.docker.com/novaforge"
+      - "ghcr.io/nova-forge"
+    exemptImages:
+      - "gcr.io/nova-forge/debug-utils"  # Emergency debug container
+---
+# ResourceQuota for security-related resources
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: security-quota
+  namespace: nova-forge
+spec:
+  hard:
+    # Limit privileged pods (should be 0)
+    count/pods.privileged: "0"
+    # Limit host network pods
+    count/pods.hostnetwork: "0"
+    # Limit host PID pods
+    count/pods.hostpid: "0"
+    # Limit host IPC pods
+    count/pods.hostipc: "0"
+---
+# LimitRange for security constraints
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: security-limits
+  namespace: nova-forge
+spec:
+  limits:
+  - type: Pod
+    default:
+      # Default security context
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+    defaultRequest:
+      # Default resource requests for security scanning
+      cpu: "100m"
+      memory: "128Mi"
+  - type: Container
+    default:
+      # Default container security context
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        capabilities:
+          drop: ["ALL"]
+        seccompProfile:
+          type: RuntimeDefault
+    defaultRequest:
+      cpu: "50m"
+      memory: "64Mi"
+    max:
+      # Maximum resources to prevent resource exhaustion attacks
+      cpu: "4"
+      memory: "8Gi"
+    min:
+      # Minimum resources for basic functionality
+      cpu: "10m"
+      memory: "16Mi"
+---
+# ValidatingAdmissionWebhook for custom security validations
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionWebhook
+metadata:
+  name: nova-forge-security-validator
+webhooks:
+- name: security.nova-forge.io
+  clientConfig:
+    service:
+      name: nova-forge-security-webhook
+      namespace: nova-forge-system
+      path: "/validate"
+  rules:
+  - operations: ["CREATE", "UPDATE"]
+    apiGroups: [""]
+    apiVersions: ["v1"]
+    resources: ["pods", "services"]
+  - operations: ["CREATE", "UPDATE"]
+    apiGroups: ["apps"]
+    apiVersions: ["v1"]
+    resources: ["deployments", "statefulsets", "daemonsets"]
+  - operations: ["CREATE", "UPDATE"]
+    apiGroups: ["networking.k8s.io"]
+    apiVersions: ["v1"]
+    resources: ["networkpolicies", "ingresses"]
+  admissionReviewVersions: ["v1", "v1beta1"]
+  sideEffects: None
+  failurePolicy: Fail  # Fail-safe: reject if webhook is unavailable
+---
+# SecurityContext constraints for OpenShift (if applicable)
+apiVersion: security.openshift.io/v1
+kind: SecurityContextConstraints
+metadata:
+  name: nova-forge-restricted
+  annotations:
+    kubernetes.io/description: "Nova Forge restricted security context constraints"
+allowHostDirVolumePlugin: false
+allowHostIPC: false
+allowHostNetwork: false
+allowHostPID: false
+allowHostPorts: false
+allowPrivilegeEscalation: false
+allowPrivilegedContainer: false
+allowedCapabilities: []
+defaultAddCapabilities: []
+fsGroup:
+  type: MustRunAs
+  ranges:
+  - min: 1000
+    max: 65535
+groups: []
+priority: 10
+readOnlyRootFilesystem: false
+requiredDropCapabilities:
+- ALL
+runAsUser:
+  type: MustRunAsNonRoot
+seLinuxContext:
+  type: MustRunAs
+supplementalGroups:
+  type: MustRunAs
+  ranges:
+  - min: 1000
+    max: 65535
+users: []
+volumes:
+- configMap
+- downwardAPI
+- emptyDir
+- persistentVolumeClaim
+- projected
+- secret
+- csi

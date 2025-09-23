@@ -1,0 +1,330 @@
+# Nova Forge Production Environment Variables
+# Production-specific configuration overrides
+
+---
+# =============================================================================
+# PRODUCTION ENVIRONMENT OVERRIDES
+# =============================================================================
+
+deployment_environment: "production"
+debug_mode: false
+log_level: "warn"
+
+# =============================================================================
+# CLOUD PROVIDER CONFIGURATION
+# =============================================================================
+
+# AWS Configuration
+aws_primary_region: "us-east-1"
+aws_secondary_region: "us-west-2"
+aws_vpc_cidr: "10.0.0.0/16"
+
+# Azure Configuration (if enabled)
+azure_primary_region: "East US"
+azure_resource_group: "{{ project_name }}-prod-rg"
+
+# GCP Configuration (if enabled)
+gcp_project_id: "nova-forge-prod"
+gcp_primary_region: "us-central1"
+
+# =============================================================================
+# CLUSTER CONFIGURATION
+# =============================================================================
+
+cluster_config:
+  aws:
+    cluster_name: "{{ project_name }}-prod-eks"
+    node_instance_types: ["m5.large", "m5.xlarge"]
+    min_nodes: 3
+    max_nodes: 20
+    desired_nodes: 5
+
+  azure:
+    cluster_name: "{{ project_name }}-prod-aks"
+    node_vm_size: "Standard_D4s_v3"
+    min_nodes: 3
+    max_nodes: 15
+
+  gcp:
+    cluster_name: "{{ project_name }}-prod-gke"
+    machine_type: "e2-standard-4"
+    min_nodes: 3
+    max_nodes: 15
+
+# =============================================================================
+# DATABASE CONFIGURATION
+# =============================================================================
+
+database_config:
+  # Primary Database
+  primary:
+    engine: "postgres"
+    version: "15.3"
+    instance_class: "db.r5.xlarge"
+    allocated_storage: 500
+    max_allocated_storage: 1000
+    multi_az: true
+    backup_retention: 30
+    backup_window: "03:00-04:00"
+    maintenance_window: "sun:04:00-sun:05:00"
+    deletion_protection: true
+    encryption_at_rest: true
+
+  # Read Replicas
+  read_replicas:
+    enabled: true
+    count: 2
+    instance_class: "db.r5.large"
+
+  # Connection Pooling
+  connection_pool:
+    max_connections: 100
+    default_pool_size: 25
+    max_overflow: 50
+    pool_timeout: 30
+
+# =============================================================================
+# CACHE CONFIGURATION
+# =============================================================================
+
+cache_config:
+  redis:
+    node_type: "cache.r6g.xlarge"
+    num_nodes: 3
+    engine_version: "7.0"
+    port: 6379
+    parameter_group: "default.redis7"
+    at_rest_encryption: true
+    transit_encryption: true
+    auth_token_enabled: true
+    automatic_failover: true
+    backup_retention_period: 7
+    backup_window: "05:00-06:00"
+    maintenance_window: "sun:06:00-sun:07:00"
+
+# =============================================================================
+# STORAGE CONFIGURATION
+# =============================================================================
+
+storage_config:
+  # Persistent Volumes
+  persistent_volumes:
+    database:
+      storage_class: "gp3-encrypted"
+      size: "100Gi"
+      iops: 3000
+      throughput: 125
+
+    monitoring:
+      storage_class: "gp3-encrypted"
+      size: "200Gi"
+      iops: 3000
+      throughput: 125
+
+    logs:
+      storage_class: "gp3"
+      size: "50Gi"
+      iops: 3000
+      throughput: 125
+
+# =============================================================================
+# SECURITY CONFIGURATION
+# =============================================================================
+
+security_config:
+  # TLS Configuration
+  tls:
+    min_version: "1.2"
+    cipher_suites: [
+      "ECDHE-RSA-AES128-GCM-SHA256",
+      "ECDHE-RSA-AES256-GCM-SHA384",
+      "ECDHE-RSA-AES128-SHA256",
+      "ECDHE-RSA-AES256-SHA384"
+    ]
+
+  # Network Security
+  network_security:
+    enable_network_policies: true
+    default_deny_ingress: true
+    default_deny_egress: false
+    allowed_external_ips: []
+
+  # Pod Security
+  pod_security:
+    enforce_security_context: true
+    run_as_non_root: true
+    read_only_root_filesystem: true
+    drop_capabilities: ["ALL"]
+    add_capabilities: []
+
+  # RBAC
+  rbac:
+    enable_rbac: true
+    create_service_accounts: true
+    bind_cluster_admin_role: false
+
+# =============================================================================
+# MONITORING CONFIGURATION
+# =============================================================================
+
+monitoring_config:
+  # Metrics Retention
+  metrics_retention: "30d"
+
+  # Alerting Rules
+  alerting:
+    cpu_threshold: 80
+    memory_threshold: 85
+    disk_threshold: 90
+    response_time_threshold: 2000  # ms
+    error_rate_threshold: 5        # percentage
+
+  # Grafana Dashboards
+  grafana_dashboards:
+    - name: "nova-forge-overview"
+      source: "configmap"
+    - name: "kubernetes-cluster"
+      source: "configmap"
+    - name: "application-metrics"
+      source: "configmap"
+    - name: "database-performance"
+      source: "configmap"
+
+  # Log Retention
+  log_retention:
+    application_logs: "30d"
+    system_logs: "14d"
+    audit_logs: "90d"
+
+# =============================================================================
+# PERFORMANCE CONFIGURATION
+# =============================================================================
+
+performance_config:
+  # JVM Settings (for Java applications)
+  jvm:
+    initial_heap_size: "512m"
+    max_heap_size: "1024m"
+    gc_algorithm: "G1GC"
+
+  # Node.js Settings
+  nodejs:
+    max_old_space_size: "1024"
+    max_semi_space_size: "128"
+
+  # Database Performance
+  database_performance:
+    shared_buffers: "256MB"
+    effective_cache_size: "1GB"
+    maintenance_work_mem: "64MB"
+    checkpoint_completion_target: 0.7
+    wal_buffers: "16MB"
+    default_statistics_target: 100
+
+# =============================================================================
+# BACKUP CONFIGURATION
+# =============================================================================
+
+backup_config:
+  # Automated Backups
+  automated_backups:
+    schedule: "0 2 * * *"  # Daily at 2 AM
+    retention_days: 30
+    compression: true
+    encryption: true
+
+  # Disaster Recovery
+  disaster_recovery:
+    cross_region_backup: true
+    backup_regions: ["us-west-2"]
+    rpo_target: "1h"      # Recovery Point Objective
+    rto_target: "4h"      # Recovery Time Objective
+
+  # Backup Verification
+  backup_verification:
+    enabled: true
+    schedule: "0 6 * * 1"  # Weekly on Monday at 6 AM
+    restore_test: true
+
+# =============================================================================
+# SCALING CONFIGURATION
+# =============================================================================
+
+scaling_config:
+  # Application Scaling
+  application:
+    backend:
+      min_replicas: 3
+      max_replicas: 20
+      target_cpu: 70
+      target_memory: 80
+      scale_up_stabilization: "60s"
+      scale_down_stabilization: "300s"
+
+    frontend:
+      min_replicas: 2
+      max_replicas: 10
+      target_cpu: 60
+      target_memory: 70
+
+  # Database Scaling
+  database:
+    read_replica_auto_scaling: true
+    cpu_threshold: 70
+    max_read_replicas: 5
+
+  # Cache Scaling
+  cache:
+    auto_scaling: true
+    target_cpu: 75
+    scale_up_cooldown: "300s"
+    scale_down_cooldown: "900s"
+
+# =============================================================================
+# COMPLIANCE CONFIGURATION
+# =============================================================================
+
+compliance_config:
+  # Regulatory Compliance
+  standards: ["SOC2", "PCI-DSS", "GDPR"]
+
+  # Audit Configuration
+  audit:
+    enabled: true
+    log_level: "info"
+    retention_days: 90
+
+  # Data Protection
+  data_protection:
+    encryption_at_rest: true
+    encryption_in_transit: true
+    key_rotation: true
+    rotation_interval: "90d"
+
+  # Access Control
+  access_control:
+    mfa_required: true
+    session_timeout: "8h"
+    password_policy: "strong"
+    account_lockout: true
+
+# =============================================================================
+# COST OPTIMIZATION
+# =============================================================================
+
+cost_optimization:
+  # Budget Alerts
+  budget:
+    monthly_limit: 5000  # USD
+    alert_thresholds: [50, 75, 90, 100]
+
+  # Resource Optimization
+  resource_optimization:
+    enable_spot_instances: false  # Disabled for production
+    enable_reserved_instances: true
+    optimize_storage: true
+    lifecycle_policies: true
+
+  # Shutdown Schedules (for non-critical environments)
+  shutdown_schedules:
+    enabled: false  # Disabled for production

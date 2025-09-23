@@ -1,0 +1,21 @@
+# Nova Forge Frontend Development Dockerfile
+FROM node:18-alpine
+
+# Install dependencies
+RUN apk add --no-cache libc6-compat
+
+# Set working directory
+WORKDIR /app
+
+# Install dependencies
+COPY ui/package.json ui/package-lock.json* ./
+RUN npm ci
+
+# Copy source code
+COPY ui/ .
+
+# Expose port
+EXPOSE 3000
+
+# Development server with hot reload
+CMD ["npm", "run", "dev"]

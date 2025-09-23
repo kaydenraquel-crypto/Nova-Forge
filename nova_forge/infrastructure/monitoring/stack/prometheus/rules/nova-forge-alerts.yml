@@ -1,0 +1,285 @@
+# Nova Forge Monitoring Stack - Prometheus Alerting Rules
+# Comprehensive alerting for Nova Forge multi-agent trading platform
+
+groups:
+  - name: nova-forge.infrastructure
+    interval: 30s
+    rules:
+      # High CPU usage on any node
+      - alert: HighCPUUsage
+        expr: 100 - (avg by (instance) (irate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 85
+        for: 5m
+        labels:
+          severity: warning
+          service: infrastructure
+        annotations:
+          summary: "High CPU usage detected on {{ $labels.instance }}"
+          description: "CPU usage is above 85% for more than 5 minutes on {{ $labels.instance }}"
+
+      # High memory usage
+      - alert: HighMemoryUsage
+        expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100 > 90
+        for: 5m
+        labels:
+          severity: critical
+          service: infrastructure
+        annotations:
+          summary: "High memory usage detected on {{ $labels.instance }}"
+          description: "Memory usage is above 90% for more than 5 minutes on {{ $labels.instance }}"
+
+      # Disk space running low
+      - alert: DiskSpaceLow
+        expr: (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) * 100 < 15
+        for: 10m
+        labels:
+          severity: warning
+          service: infrastructure
+        annotations:
+          summary: "Low disk space on {{ $labels.instance }}"
+          description: "Disk space is below 15% on {{ $labels.instance }}"
+
+      # Node is down
+      - alert: NodeDown
+        expr: up{job="kubernetes-nodes"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: infrastructure
+        annotations:
+          summary: "Node {{ $labels.instance }} is down"
+          description: "Node {{ $labels.instance }} has been down for more than 1 minute"
+
+  - name: nova-forge.kubernetes
+    interval: 30s
+    rules:
+      # Pod crash looping
+      - alert: PodCrashLooping
+        expr: increase(kube_pod_container_status_restarts_total[15m]) > 5
+        for: 0m
+        labels:
+          severity: warning
+          service: kubernetes
+        annotations:
+          summary: "Pod {{ $labels.pod }} is crash looping"
+          description: "Pod {{ $labels.pod }} in namespace {{ $labels.namespace }} has restarted more than 5 times in 15 minutes"
+
+      # Pod not ready
+      - alert: PodNotReady
+        expr: kube_pod_status_ready{condition="false"} == 1
+        for: 5m
+        labels:
+          severity: warning
+          service: kubernetes
+        annotations:
+          summary: "Pod {{ $labels.pod }} not ready"
+          description: "Pod {{ $labels.pod }} in namespace {{ $labels.namespace }} has been not ready for more than 5 minutes"
+
+      # Deployment replica mismatch
+      - alert: DeploymentReplicaMismatch
+        expr: kube_deployment_status_replicas != kube_deployment_spec_replicas
+        for: 10m
+        labels:
+          severity: warning
+          service: kubernetes
+        annotations:
+          summary: "Deployment {{ $labels.deployment }} replica mismatch"
+          description: "Deployment {{ $labels.deployment }} in namespace {{ $labels.namespace }} has {{ $value }} replicas available, expected {{ $labels.spec_replicas }}"
+
+      # Kubernetes API server high latency
+      - alert: KubernetesAPIHighLatency
+        expr: histogram_quantile(0.99, rate(apiserver_request_duration_seconds_bucket[5m])) > 1
+        for: 10m
+        labels:
+          severity: warning
+          service: kubernetes
+        annotations:
+          summary: "Kubernetes API server high latency"
+          description: "Kubernetes API server 99th percentile latency is {{ $value }}s"
+
+  - name: nova-forge.application
+    interval: 30s
+    rules:
+      # High HTTP error rate
+      - alert: HighHTTPErrorRate
+        expr: rate(http_requests_total{status=~"5.."}[5m]) / rate(http_requests_total[5m]) * 100 > 5
+        for: 5m
+        labels:
+          severity: warning
+          service: application
+        annotations:
+          summary: "High HTTP error rate for {{ $labels.job }}"
+          description: "HTTP error rate is {{ $value }}% for {{ $labels.job }}"
+
+      # High response time
+      - alert: HighResponseTime
+        expr: histogram_quantile(0.95, rate(http_request_duration_seconds_bucket[5m])) > 2
+        for: 10m
+        labels:
+          severity: warning
+          service: application
+        annotations:
+          summary: "High response time for {{ $labels.job }}"
+          description: "95th percentile response time is {{ $value }}s for {{ $labels.job }}"
+
+      # Nova Forge backend down
+      - alert: NovaForgeBackendDown
+        expr: up{job="nova-forge-backend"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: nova-forge
+        annotations:
+          summary: "Nova Forge backend is down"
+          description: "Nova Forge backend service has been down for more than 1 minute"
+
+      # Nova Forge frontend down
+      - alert: NovaForgeFrontendDown
+        expr: up{job="nova-forge-frontend"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: nova-forge
+        annotations:
+          summary: "Nova Forge frontend is down"
+          description: "Nova Forge frontend service has been down for more than 1 minute"
+
+  - name: nova-forge.trading
+    interval: 30s
+    rules:
+      # Low number of active agents
+      - alert: LowActiveAgents
+        expr: nova_forge_active_agents < 3
+        for: 5m
+        labels:
+          severity: warning
+          service: trading
+        annotations:
+          summary: "Low number of active trading agents"
+          description: "Only {{ $value }} trading agents are currently active"
+
+      # High trading failure rate
+      - alert: HighTradingFailureRate
+        expr: rate(nova_forge_failed_trades_total[5m]) / rate(nova_forge_trades_total[5m]) * 100 > 10
+        for: 5m
+        labels:
+          severity: warning
+          service: trading
+        annotations:
+          summary: "High trading failure rate"
+          description: "Trading failure rate is {{ $value }}%"
+
+      # Portfolio value drop
+      - alert: PortfolioValueDrop
+        expr: (nova_forge_portfolio_value - nova_forge_portfolio_value offset 1h) / nova_forge_portfolio_value offset 1h * 100 < -10
+        for: 0m
+        labels:
+          severity: critical
+          service: trading
+        annotations:
+          summary: "Significant portfolio value drop"
+          description: "Portfolio value has dropped by {{ $value }}% in the last hour"
+
+      # Agent unresponsive
+      - alert: AgentUnresponsive
+        expr: time() - nova_forge_agent_last_heartbeat > 300
+        for: 0m
+        labels:
+          severity: warning
+          service: trading
+        annotations:
+          summary: "Agent {{ $labels.agent_id }} is unresponsive"
+          description: "Agent {{ $labels.agent_id }} has not sent a heartbeat for more than 5 minutes"
+
+  - name: nova-forge.database
+    interval: 30s
+    rules:
+      # PostgreSQL down
+      - alert: PostgreSQLDown
+        expr: up{job="postgres-exporter"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: database
+        annotations:
+          summary: "PostgreSQL is down"
+          description: "PostgreSQL database has been down for more than 1 minute"
+
+      # High database connections
+      - alert: HighDatabaseConnections
+        expr: pg_stat_database_numbackends / pg_settings_max_connections * 100 > 80
+        for: 5m
+        labels:
+          severity: warning
+          service: database
+        annotations:
+          summary: "High database connection usage"
+          description: "Database connection usage is {{ $value }}%"
+
+      # Slow queries
+      - alert: SlowQueries
+        expr: pg_stat_activity_max_tx_duration > 300
+        for: 5m
+        labels:
+          severity: warning
+          service: database
+        annotations:
+          summary: "Slow database queries detected"
+          description: "Database queries are taking more than 5 minutes to complete"
+
+      # Redis down
+      - alert: RedisDown
+        expr: up{job="redis-exporter"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: database
+        annotations:
+          summary: "Redis is down"
+          description: "Redis cache has been down for more than 1 minute"
+
+      # High Redis memory usage
+      - alert: HighRedisMemoryUsage
+        expr: redis_memory_used_bytes / redis_memory_max_bytes * 100 > 90
+        for: 5m
+        labels:
+          severity: warning
+          service: database
+        annotations:
+          summary: "High Redis memory usage"
+          description: "Redis memory usage is {{ $value }}%"
+
+  - name: nova-forge.network
+    interval: 30s
+    rules:
+      # High network traffic
+      - alert: HighNetworkTraffic
+        expr: rate(node_network_receive_bytes_total[5m]) > 100 * 1024 * 1024
+        for: 10m
+        labels:
+          severity: warning
+          service: network
+        annotations:
+          summary: "High network traffic on {{ $labels.instance }}"
+          description: "Network receive traffic is {{ $value | humanize }}B/s on {{ $labels.instance }}"
+
+      # SSL certificate expiring
+      - alert: SSLCertificateExpiring
+        expr: probe_ssl_earliest_cert_expiry - time() < 30 * 24 * 60 * 60
+        for: 0m
+        labels:
+          severity: warning
+          service: network
+        annotations:
+          summary: "SSL certificate expiring soon for {{ $labels.instance }}"
+          description: "SSL certificate for {{ $labels.instance }} expires in {{ $value | humanizeDuration }}"
+
+      # Website down
+      - alert: WebsiteDown
+        expr: probe_success{job="blackbox"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: network
+        annotations:
+          summary: "Website {{ $labels.instance }} is down"
+          description: "Website {{ $labels.instance }} has been down for more than 1 minute"

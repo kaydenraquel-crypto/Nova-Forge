@@ -1,0 +1,260 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: nova-forge-multienv
+  namespace: argocd
+  labels:
+    app.kubernetes.io/name: nova-forge
+    app.kubernetes.io/part-of: nova-forge-platform
+  annotations:
+    description: "Multi-environment ApplicationSet for Nova Forge"
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+
+  generators:
+    # List generator for multiple environments
+    - list:
+        elements:
+          - env: dev
+            cluster: https://kubernetes.default.svc
+            namespace: nova-dev
+            branch: develop
+            project: nova-forge-dev
+            autoSync: true
+            prune: true
+            selfHeal: true
+            replicas: "1"
+            valuesFile: values.dev.yaml
+            syncWave: "100"
+
+          - env: staging
+            cluster: https://kubernetes.default.svc
+            namespace: nova-staging
+            branch: staging
+            project: nova-forge-staging
+            autoSync: true
+            prune: true
+            selfHeal: true
+            replicas: "2"
+            valuesFile: values.staging.yaml
+            syncWave: "200"
+
+          - env: prod
+            cluster: https://prod-cluster.nova-forge.io:6443
+            namespace: nova-prod
+            branch: main
+            project: nova-forge-prod
+            autoSync: false  # Manual sync for production
+            prune: false     # Don't auto-prune in production
+            selfHeal: false  # No self-heal in production
+            replicas: "3"
+            valuesFile: values.prod.yaml
+            syncWave: "300"
+
+    # Git generator for feature branches (dev only)
+    - git:
+        repoURL: https://github.com/nova-forge/nova-forge
+        revision: HEAD
+        directories:
+          - path: helm/nova-forge
+        template:
+          metadata: {}
+          spec:
+            project: nova-forge-dev
+            source:
+              repoURL: https://github.com/nova-forge/nova-forge
+              targetRevision: '{{.branch}}'
+              path: '{{.path}}'
+            destination:
+              server: https://kubernetes.default.svc
+              namespace: 'nova-feature-{{.branch | normalize}}'
+
+    # Pull request generator for PR previews
+    - pullRequest:
+        github:
+          owner: nova-forge
+          repo: nova-forge
+          tokenRef:
+            secretName: github-token
+            key: token
+          labels:
+            - preview
+        requeueAfterSeconds: 30
+        template:
+          metadata: {}
+          spec:
+            project: nova-forge-dev
+            source:
+              repoURL: https://github.com/nova-forge/nova-forge
+              targetRevision: '{{.head_sha}}'
+              path: helm/nova-forge
+            destination:
+              server: https://kubernetes.default.svc
+              namespace: 'nova-pr-{{.number}}'
+
+  template:
+    metadata:
+      name: 'nova-forge-{{.env}}'
+      namespace: argocd
+      labels:
+        app.kubernetes.io/name: nova-forge
+        app.kubernetes.io/instance: 'nova-forge-{{.env}}'
+        environment: '{{.env}}'
+      annotations:
+        argocd.argoproj.io/sync-wave: '{{.syncWave}}'
+      finalizers:
+        - resources-finalizer.argocd.argoproj.io
+
+    spec:
+      project: '{{.project}}'
+
+      source:
+        repoURL: https://github.com/nova-forge/nova-forge
+        targetRevision: '{{.branch}}'
+        path: helm/nova-forge
+        helm:
+          releaseName: 'nova-forge-{{.env}}'
+          valueFiles:
+            - values.yaml
+            - '{{.valuesFile}}'
+          parameters:
+            - name: replicaCount
+              value: '{{.replicas}}'
+            - name: global.environment
+              value: '{{.env}}'
+            - name: image.tag
+              value: '{{.branch}}-{{`{{.revision}}`}}'
+
+      destination:
+        server: '{{.cluster}}'
+        namespace: '{{.namespace}}'
+
+      syncPolicy:
+        {{- if .autoSync }}
+        automated:
+          prune: {{.prune}}
+          selfHeal: {{.selfHeal}}
+          allowEmpty: false
+        {{- end }}
+        syncOptions:
+          - CreateNamespace=true
+          - PrunePropagationPolicy=foreground
+          - PruneLast=true
+          - RespectIgnoreDifferences=true
+          - ApplyOutOfSyncOnly=true
+        retry:
+          limit: 5
+          backoff:
+            duration: 5s
+            factor: 2
+            maxDuration: 3m
+        managedNamespaceMetadata:
+          labels:
+            environment: '{{.env}}'
+            managed-by: argocd
+          annotations:
+            created-by: applicationset
+
+      revisionHistoryLimit: 10
+
+      ignoreDifferences:
+        - group: apps
+          kind: Deployment
+          jsonPointers:
+            - /spec/replicas
+
+  # Strategy for updating applications
+  strategy:
+    type: RollingSync
+    rollingSync:
+      steps:
+        - matchExpressions:
+            - key: environment
+              operator: In
+              values: ["dev"]
+        - matchExpressions:
+            - key: environment
+              operator: In
+              values: ["staging"]
+          maxUpdate: 1  # Update staging one at a time
+        - matchExpressions:
+            - key: environment
+              operator: In
+              values: ["prod"]
+          maxUpdate: 0  # Don't auto-update production
+
+---
+# Progressive rollout ApplicationSet
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: nova-forge-progressive
+  namespace: argocd
+spec:
+  generators:
+    - list:
+        elements:
+          - cluster: dev
+            weight: "100"  # 100% traffic to dev immediately
+          - cluster: staging
+            weight: "50"   # 50% traffic to staging
+          - cluster: prod
+            weight: "10"   # Start with 10% traffic to prod
+
+  template:
+    metadata:
+      name: 'nova-forge-progressive-{{.cluster}}'
+    spec:
+      project: 'nova-forge-{{.cluster}}'
+      source:
+        repoURL: https://github.com/nova-forge/nova-forge
+        path: helm/nova-forge
+        targetRevision: HEAD
+        helm:
+          parameters:
+            - name: rollout.weight
+              value: '{{.weight}}'
+      destination:
+        name: '{{.cluster}}'
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+
+  progressiveRollout:
+    steps:
+      - matchExpressions:
+          - key: cluster
+            operator: In
+            values: ["dev"]
+        maxUpdate: 100%  # Deploy to dev immediately
+      - matchExpressions:
+          - key: cluster
+            operator: In
+            values: ["staging"]
+        maxUpdate: 50%   # Deploy to half of staging
+        duration: 30m    # Wait 30 minutes
+      - matchExpressions:
+          - key: cluster
+            operator: In
+            values: ["staging"]
+        maxUpdate: 100%  # Deploy to all of staging
+        duration: 1h     # Wait 1 hour
+      - matchExpressions:
+          - key: cluster
+            operator: In
+            values: ["prod"]
+        maxUpdate: 10%   # Deploy to 10% of production
+        duration: 2h     # Wait 2 hours
+      - matchExpressions:
+          - key: cluster
+            operator: In
+            values: ["prod"]
+        maxUpdate: 50%   # Deploy to 50% of production
+        duration: 4h     # Wait 4 hours
+      - matchExpressions:
+          - key: cluster
+            operator: In
+            values: ["prod"]
+        maxUpdate: 100%  # Complete production deployment

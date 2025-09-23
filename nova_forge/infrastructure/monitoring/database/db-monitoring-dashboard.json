@@ -1,0 +1,444 @@
+{
+  "dashboard": {
+    "id": null,
+    "title": "Nova Forge - PostgreSQL Performance Dashboard",
+    "tags": ["nova-forge", "postgresql", "database", "performance"],
+    "style": "dark",
+    "timezone": "browser",
+    "editable": true,
+    "graphTooltip": 0,
+    "time": {
+      "from": "now-1h",
+      "to": "now"
+    },
+    "timepicker": {
+      "refresh_intervals": ["5s", "10s", "30s", "1m", "5m", "15m", "30m", "1h", "2h", "1d"]
+    },
+    "refresh": "30s",
+    "schemaVersion": 39,
+    "version": 1,
+    "panels": [
+      {
+        "id": 1,
+        "title": "Database Overview",
+        "type": "stat",
+        "targets": [
+          {
+            "expr": "nova_forge_pg_up",
+            "legendFormat": "Database Status",
+            "refId": "A"
+          },
+          {
+            "expr": "nova_forge_pg_database_size_bytes",
+            "legendFormat": "Database Size",
+            "refId": "B"
+          },
+          {
+            "expr": "sum(nova_forge_pg_stat_activity_count)",
+            "legendFormat": "Total Connections",
+            "refId": "C"
+          }
+        ],
+        "gridPos": {
+          "h": 4,
+          "w": 24,
+          "x": 0,
+          "y": 0
+        },
+        "options": {
+          "reduceOptions": {
+            "calcs": ["lastNotNull"]
+          },
+          "orientation": "horizontal",
+          "textMode": "value_and_name"
+        },
+        "fieldConfig": {
+          "defaults": {
+            "unit": "bytes",
+            "min": 0
+          }
+        }
+      },
+      {
+        "id": 2,
+        "title": "Connection Pool Status",
+        "type": "timeseries",
+        "targets": [
+          {
+            "expr": "nova_forge_pg_stat_activity_count",
+            "legendFormat": "{{state}} connections",
+            "refId": "A"
+          }
+        ],
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 4
+        },
+        "options": {
+          "legend": {
+            "displayMode": "list",
+            "placement": "bottom"
+          }
+        },
+        "fieldConfig": {
+          "defaults": {
+            "unit": "short",
+            "min": 0
+          }
+        }
+      },
+      {
+        "id": 3,
+        "title": "Database Size Growth",
+        "type": "timeseries",
+        "targets": [
+          {
+            "expr": "nova_forge_pg_database_size_bytes",
+            "legendFormat": "{{datname}} size",
+            "refId": "A"
+          }
+        ],
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 12,
+          "y": 4
+        },
+        "fieldConfig": {
+          "defaults": {
+            "unit": "bytes",
+            "min": 0
+          }
+        }
+      },
+      {
+        "id": 4,
+        "title": "Query Performance",
+        "type": "timeseries",
+        "targets": [
+          {
+            "expr": "rate(nova_forge_pg_stat_statements_calls_total[5m])",
+            "legendFormat": "Queries/sec",
+            "refId": "A"
+          },
+          {
+            "expr": "nova_forge_pg_stat_statements_mean_time_seconds",
+            "legendFormat": "Mean execution time",
+            "refId": "B"
+          }
+        ],
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 12
+        },
+        "fieldConfig": {
+          "defaults": {
+            "unit": "s",
+            "min": 0
+          }
+        }
+      },
+      {
+        "id": 5,
+        "title": "Table Operations",
+        "type": "timeseries",
+        "targets": [
+          {
+            "expr": "rate(nova_forge_pg_stat_user_tables_n_tup_ins_total[5m])",
+            "legendFormat": "{{tablename}} inserts/sec",
+            "refId": "A"
+          },
+          {
+            "expr": "rate(nova_forge_pg_stat_user_tables_n_tup_upd_total[5m])",
+            "legendFormat": "{{tablename}} updates/sec",
+            "refId": "B"
+          },
+          {
+            "expr": "rate(nova_forge_pg_stat_user_tables_n_tup_del_total[5m])",
+            "legendFormat": "{{tablename}} deletes/sec",
+            "refId": "C"
+          }
+        ],
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 12,
+          "y": 12
+        },
+        "fieldConfig": {
+          "defaults": {
+            "unit": "ops",
+            "min": 0
+          }
+        }
+      },
+      {
+        "id": 6,
+        "title": "Index Efficiency",
+        "type": "table",
+        "targets": [
+          {
+            "expr": "nova_forge_pg_stat_user_tables_seq_scan_total / (nova_forge_pg_stat_user_tables_seq_scan_total + nova_forge_pg_stat_user_tables_idx_scan_total) * 100",
+            "legendFormat": "{{tablename}}",
+            "refId": "A",
+            "format": "table"
+          }
+        ],
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 20
+        },
+        "options": {
+          "showHeader": true
+        },
+        "fieldConfig": {
+          "defaults": {
+            "custom": {
+              "displayMode": "basic"
+            },
+            "unit": "percent"
+          }
+        },
+        "transformations": [
+          {
+            "id": "organize",
+            "options": {
+              "excludeByName": {
+                "Time": true
+              },
+              "renameByName": {
+                "tablename": "Table",
+                "Value": "Seq Scan %"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": 7,
+        "title": "Lock Monitor",
+        "type": "timeseries",
+        "targets": [
+          {
+            "expr": "nova_forge_pg_locks_count",
+            "legendFormat": "{{mode}} locks",
+            "refId": "A"
+          }
+        ],
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 12,
+          "y": 20
+        },
+        "fieldConfig": {
+          "defaults": {
+            "unit": "short",
+            "min": 0
+          }
+        }
+      },
+      {
+        "id": 8,
+        "title": "Top Slow Queries",
+        "type": "table",
+        "targets": [
+          {
+            "expr": "topk(10, nova_forge_pg_stat_statements_mean_time_seconds)",
+            "legendFormat": "{{query}}",
+            "refId": "A",
+            "format": "table"
+          }
+        ],
+        "gridPos": {
+          "h": 10,
+          "w": 24,
+          "x": 0,
+          "y": 28
+        },
+        "options": {
+          "showHeader": true
+        },
+        "fieldConfig": {
+          "defaults": {
+            "custom": {
+              "displayMode": "basic",
+              "width": 500
+            },
+            "unit": "s"
+          }
+        },
+        "transformations": [
+          {
+            "id": "organize",
+            "options": {
+              "excludeByName": {
+                "Time": true
+              },
+              "renameByName": {
+                "query": "Query",
+                "Value": "Mean Time (s)",
+                "calls": "Calls",
+                "total_time": "Total Time (s)"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": 9,
+        "title": "Cache Hit Ratio",
+        "type": "stat",
+        "targets": [
+          {
+            "expr": "(nova_forge_pg_stat_database_blks_hit / (nova_forge_pg_stat_database_blks_hit + nova_forge_pg_stat_database_blks_read)) * 100",
+            "legendFormat": "Cache Hit Ratio",
+            "refId": "A"
+          }
+        ],
+        "gridPos": {
+          "h": 4,
+          "w": 8,
+          "x": 0,
+          "y": 38
+        },
+        "options": {
+          "reduceOptions": {
+            "calcs": ["lastNotNull"]
+          },
+          "orientation": "horizontal",
+          "textMode": "value_and_name"
+        },
+        "fieldConfig": {
+          "defaults": {
+            "unit": "percent",
+            "min": 0,
+            "max": 100,
+            "thresholds": {
+              "steps": [
+                {
+                  "color": "red",
+                  "value": 0
+                },
+                {
+                  "color": "yellow",
+                  "value": 80
+                },
+                {
+                  "color": "green",
+                  "value": 95
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "id": 10,
+        "title": "Transaction Rate",
+        "type": "stat",
+        "targets": [
+          {
+            "expr": "rate(nova_forge_pg_stat_database_xact_commit_total[5m]) + rate(nova_forge_pg_stat_database_xact_rollback_total[5m])",
+            "legendFormat": "Transactions/sec",
+            "refId": "A"
+          }
+        ],
+        "gridPos": {
+          "h": 4,
+          "w": 8,
+          "x": 8,
+          "y": 38
+        },
+        "fieldConfig": {
+          "defaults": {
+            "unit": "ops",
+            "min": 0
+          }
+        }
+      },
+      {
+        "id": 11,
+        "title": "Deadlocks",
+        "type": "stat",
+        "targets": [
+          {
+            "expr": "rate(nova_forge_pg_stat_database_deadlocks_total[5m])",
+            "legendFormat": "Deadlocks/sec",
+            "refId": "A"
+          }
+        ],
+        "gridPos": {
+          "h": 4,
+          "w": 8,
+          "x": 16,
+          "y": 38
+        },
+        "fieldConfig": {
+          "defaults": {
+            "unit": "ops",
+            "min": 0,
+            "thresholds": {
+              "steps": [
+                {
+                  "color": "green",
+                  "value": 0
+                },
+                {
+                  "color": "yellow",
+                  "value": 0.1
+                },
+                {
+                  "color": "red",
+                  "value": 1
+                }
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "annotations": {
+      "list": [
+        {
+          "name": "Deployments",
+          "datasource": "-- Grafana --",
+          "enable": true,
+          "hide": true,
+          "iconColor": "rgba(0, 211, 255, 1)",
+          "limit": 100,
+          "showIn": 0,
+          "type": "dashboard"
+        }
+      ]
+    },
+    "templating": {
+      "list": [
+        {
+          "current": {
+            "text": "nova_forge",
+            "value": "nova_forge"
+          },
+          "hide": 0,
+          "includeAll": false,
+          "label": "Database",
+          "multi": false,
+          "name": "database",
+          "options": [],
+          "query": "label_values(nova_forge_pg_up, datname)",
+          "refresh": 1,
+          "regex": "",
+          "skipUrlSync": false,
+          "sort": 0,
+          "type": "query"
+        }
+      ]
+    }
+  }
+}

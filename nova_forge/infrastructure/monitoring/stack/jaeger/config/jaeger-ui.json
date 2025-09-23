@@ -1,0 +1,57 @@
+{
+  "monitor": {
+    "menuEnabled": true
+  },
+  "dependencies": {
+    "menuEnabled": true
+  },
+  "archiveEnabled": true,
+  "tracking": {
+    "gaID": null,
+    "trackErrors": true
+  },
+  "menu": [
+    {
+      "label": "Nova Forge Docs",
+      "url": "https://docs.novaforge.dev",
+      "newTab": true
+    },
+    {
+      "label": "Grafana",
+      "url": "https://grafana.novaforge.dev",
+      "newTab": true
+    },
+    {
+      "label": "Prometheus",
+      "url": "https://prometheus.novaforge.dev",
+      "newTab": true
+    }
+  ],
+  "linkPatterns": [
+    {
+      "type": "logs",
+      "key": "trace_id",
+      "url": "https://grafana.novaforge.dev/explore?orgId=1&left=%5B%22now-1h%22,%22now%22,%22loki%22,%7B%22expr%22:%22%7Btrace_id%3D%5C%22#trace_id#%5C%22%7D%22%7D%5D",
+      "text": "View Logs for Trace"
+    },
+    {
+      "type": "logs",
+      "key": "span_id",
+      "url": "https://grafana.novaforge.dev/explore?orgId=1&left=%5B%22now-1h%22,%22now%22,%22loki%22,%7B%22expr%22:%22%7Bspan_id%3D%5C%22#span_id#%5C%22%7D%22%7D%5D",
+      "text": "View Logs for Span"
+    }
+  ],
+  "search": {
+    "maxLookback": {
+      "label": "2 Days",
+      "value": "2d"
+    },
+    "maxLimit": 1500
+  },
+  "criticalPath": {
+    "enabled": true
+  },
+  "qualityMetrics": {
+    "enabled": true
+  }
+}

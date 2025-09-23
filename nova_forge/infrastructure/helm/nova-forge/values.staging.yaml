@@ -1,0 +1,226 @@
+# Staging environment values for nova-forge
+# This file overrides default values.yaml for staging
+
+# Staging uses 2 replicas for testing HA
+replicaCount: 2
+
+# Staging image settings
+image:
+  repository: nova-forge/orchestrator
+  tag: "staging-latest"
+  pullPolicy: IfNotPresent
+
+# Staging configuration
+config:
+  logLevel: "INFO"
+  
+  # CORS for staging domains
+  cors:
+    enabled: true
+    origins:
+      - "https://staging.nova-forge.io"
+      - "https://test.nova-forge.io"
+  
+  # Standard JWT settings
+  jwt:
+    accessTokenExpireMinutes: 30
+    refreshTokenExpireDays: 7
+  
+  # Moderate rate limiting
+  rateLimit:
+    enabled: true
+    requests: 500
+    window: 60
+  
+  # Standard orchestration settings
+  orchestration:
+    maxConcurrentTasks: 10
+    taskTimeout: 1800
+    retryAttempts: 2
+    retryDelay: 5
+  
+  # Staging API keys (test keys)
+  agents:
+    claude:
+      enabled: true
+      maxTokens: 4000
+    codex:
+      enabled: true
+      maxTokens: 8000
+    gemini:
+      enabled: true
+      maxTokens: 4000
+    cursor:
+      enabled: true
+      endpoint: "https://cursor-staging.nova-forge.io"
+    aider:
+      enabled: false
+
+# Moderate resources for staging
+resources:
+  limits:
+    cpu: 1000m
+    memory: 1Gi
+  requests:
+    cpu: 250m
+    memory: 256Mi
+
+# Enable ingress with staging domain
+ingress:
+  enabled: true
+  className: "nginx"
+  annotations:
+    cert-manager.io/cluster-issuer: "letsencrypt-staging"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+  hosts:
+    - host: staging.nova-forge.io
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: nova-forge-staging-tls
+      hosts:
+        - staging.nova-forge.io
+
+# Enable autoscaling for testing
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 70
+  targetMemoryUtilizationPercentage: 70
+
+# Standard probes
+livenessProbe:
+  initialDelaySeconds: 20
+  periodSeconds: 20
+
+readinessProbe:
+  initialDelaySeconds: 10
+  periodSeconds: 10
+
+startupProbe:
+  enabled: true
+  failureThreshold: 20
+
+# PostgreSQL staging settings
+postgresql:
+  enabled: true
+  auth:
+    database: "nova_forge_staging"
+    username: "nova_staging"
+    existingSecret: "nova-forge-staging-db-secret"
+  primary:
+    persistence:
+      enabled: true
+      size: 20Gi
+      storageClass: "fast-ssd"
+    resources:
+      limits:
+        cpu: 500m
+        memory: 512Mi
+      requests:
+        cpu: 100m
+        memory: 128Mi
+  metrics:
+    enabled: true
+
+# Redis staging settings
+redis:
+  enabled: true
+  architecture: standalone
+  auth:
+    enabled: true
+    existingSecret: "nova-forge-staging-redis-secret"
+  master:
+    persistence:
+      enabled: true
+      size: 10Gi
+      storageClass: "fast-ssd"
+    resources:
+      limits:
+        cpu: 250m
+        memory: 256Mi
+      requests:
+        cpu: 50m
+        memory: 64Mi
+  metrics:
+    enabled: true
+
+# Enable monitoring in staging
+monitoring:
+  enabled: true
+  prometheus:
+    enabled: true
+    serviceMonitor:
+      enabled: true
+      interval: 30s
+  grafana:
+    enabled: true
+    dashboards:
+      enabled: true
+
+# Enable tracing in staging
+tracing:
+  enabled: true
+  jaeger:
+    agent:
+      host: "jaeger-agent.monitoring"
+      port: 6831
+  sampling:
+    type: "probabilistic"
+    param: 0.1  # Sample 10% of traces
+
+# Enable OpenTelemetry
+opentelemetry:
+  enabled: true
+  endpoint: "http://otel-collector.monitoring:4317"
+  serviceName: "nova-forge-staging"
+
+# Daily backups in staging
+backup:
+  enabled: true
+  schedule: "0 3 * * *"  # 3 AM daily
+  retention: 7  # Keep 7 days
+  s3:
+    bucket: "nova-forge-staging-backups"
+    region: "us-west-2"
+    existingSecret: "nova-forge-staging-s3-secret"
+
+# All features enabled for testing
+features:
+  saga: true
+  policy: true
+  mcp: true
+  langchain: true
+  audit: true
+  metrics: true
+
+# Staging environment variables
+extraEnvVars:
+  - name: ENVIRONMENT
+    value: "staging"
+  - name: LOG_FORMAT
+    value: "json"
+  - name: SENTRY_DSN
+    valueFrom:
+      secretKeyRef:
+        name: nova-forge-staging-secrets
+        key: sentry-dsn
+
+# Enable network policies
+networkPolicy:
+  enabled: true
+
+# Pod disruption budget for HA testing
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+# Service mesh for staging
+serviceMesh:
+  enabled: true
+  istio:
+    enabled: true
+    mtls:
+      mode: PERMISSIVE  # Allow both TLS and plain text

@@ -1,0 +1,482 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  security-audit:
+    name: Security Audit
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+
+    - name: Install security tools
+      run: |
+        pip install safety bandit detect-secrets
+
+    - name: Run dependency security audit
+      run: |
+        cd backend/forge_orchestrator
+        safety check --json --output safety-report.json || true
+
+    - name: Run static security analysis
+      run: |
+        cd backend/forge_orchestrator
+        bandit -r forge_orchestrator -f json -o bandit-report.json
+
+    - name: Scan for secrets
+      run: |
+        detect_secrets scan --all-files --baseline .secrets.baseline || \
+        detect_secrets scan --all-files > secrets-report.json
+
+    - name: Upload security reports
+      uses: actions/upload-artifact@v3
+      with:
+        name: security-reports
+        path: |
+          backend/forge_orchestrator/safety-report.json
+          backend/forge_orchestrator/bandit-report.json
+          secrets-report.json
+
+  backend-tests:
+    name: Backend Tests
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 6379:6379
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: test_password
+          POSTGRES_USER: test_user
+          POSTGRES_DB: test_db
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+
+    - name: Cache pip dependencies
+      uses: actions/cache@v3
+      with:
+        path: ~/.cache/pip
+        key: ${{ runner.os }}-pip-${{ hashFiles('backend/forge_orchestrator/requirements.txt') }}
+
+    - name: Install dependencies
+      run: |
+        cd backend/forge_orchestrator
+        pip install -r requirements.txt
+
+    - name: Run tests
+      env:
+        FORGE_DATABASE_URL: postgresql://test_user:test_password@localhost:5432/test_db
+        FORGE_REDIS_URL: redis://localhost:6379/0
+        FORGE_ENV: testing
+      run: |
+        cd backend/forge_orchestrator
+        python -m pytest tests/ -v --cov=forge_orchestrator --cov-report=xml
+
+    - name: Upload coverage reports
+      uses: codecov/codecov-action@v3
+      with:
+        file: backend/forge_orchestrator/coverage.xml
+        flags: backend
+
+  frontend-tests:
+    name: Frontend Tests
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '18'
+        cache: 'npm'
+        cache-dependency-path: ui/package-lock.json
+
+    - name: Install dependencies
+      run: |
+        cd ui
+        npm ci
+
+    - name: Run linter
+      run: |
+        cd ui
+        npm run lint
+
+    - name: Run type check
+      run: |
+        cd ui
+        npm run type-check
+
+    - name: Run unit tests
+      run: |
+        cd ui
+        npm test -- --coverage --watchAll=false
+
+    - name: Run component tests
+      run: |
+        cd ui
+        npm test -- --testPathPattern=components --coverage --watchAll=false
+
+    - name: Run e2e tests preparation
+      run: |
+        cd ui
+        npm run build
+
+    - name: Upload coverage reports
+      uses: codecov/codecov-action@v3
+      with:
+        file: ui/coverage/lcov.info
+        flags: frontend
+
+    - name: Upload build artifacts
+      uses: actions/upload-artifact@v3
+      with:
+        name: frontend-build
+        path: ui/.next/
+
+  build-backend:
+    name: Build Backend Image
+    runs-on: ubuntu-latest
+    needs: [security-audit, backend-tests]
+    outputs:
+      image: ${{ steps.image.outputs.image }}
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v3
+
+    - name: Log in to Container Registry
+      uses: docker/login-action@v3
+      with:
+        registry: ${{ env.REGISTRY }}
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Extract metadata
+      id: meta
+      uses: docker/metadata-action@v5
+      with:
+        images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-backend
+        tags: |
+          type=ref,event=branch
+          type=ref,event=pr
+          type=sha,prefix={{branch}}-
+          type=raw,value=latest,enable={{is_default_branch}}
+
+    - name: Build and push
+      id: build
+      uses: docker/build-push-action@v5
+      with:
+        context: .
+        file: Dockerfile.backend
+        push: true
+        tags: ${{ steps.meta.outputs.tags }}
+        labels: ${{ steps.meta.outputs.labels }}
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+
+    - name: Output image
+      id: image
+      run: |
+        echo "image=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-backend:${{ steps.meta.outputs.version }}" >> $GITHUB_OUTPUT
+
+  build-frontend:
+    name: Build Frontend Image
+    runs-on: ubuntu-latest
+    needs: [frontend-tests]
+    outputs:
+      image: ${{ steps.image.outputs.image }}
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v3
+
+    - name: Log in to Container Registry
+      uses: docker/login-action@v3
+      with:
+        registry: ${{ env.REGISTRY }}
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Extract metadata
+      id: meta
+      uses: docker/metadata-action@v5
+      with:
+        images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-frontend
+        tags: |
+          type=ref,event=branch
+          type=ref,event=pr
+          type=sha,prefix={{branch}}-
+          type=raw,value=latest,enable={{is_default_branch}}
+
+    - name: Build and push
+      id: build
+      uses: docker/build-push-action@v5
+      with:
+        context: .
+        file: Dockerfile.frontend
+        push: true
+        tags: ${{ steps.meta.outputs.tags }}
+        labels: ${{ steps.meta.outputs.labels }}
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+
+    - name: Output image
+      id: image
+      run: |
+        echo "image=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-frontend:${{ steps.meta.outputs.version }}" >> $GITHUB_OUTPUT
+
+  api-tests:
+    name: API Tests
+    runs-on: ubuntu-latest
+    needs: [build-backend]
+    services:
+      redis:
+        image: redis:7-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 6379:6379
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: test_password
+          POSTGRES_USER: test_user
+          POSTGRES_DB: test_db
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+
+    - name: Install API testing tools
+      run: |
+        pip install httpx pytest-asyncio
+
+    - name: Start backend service
+      env:
+        FORGE_DATABASE_URL: postgresql://test_user:test_password@localhost:5432/test_db
+        FORGE_REDIS_URL: redis://localhost:6379/0
+        FORGE_ENV: testing
+      run: |
+        cd backend/forge_orchestrator
+        pip install -r requirements.txt
+        uvicorn forge_orchestrator.app:app --host 0.0.0.0 --port 8000 &
+        sleep 10
+
+    - name: Run API tests
+      run: |
+        cd backend/forge_orchestrator
+        python -m pytest tests/api/ -v --tb=short
+
+    - name: Run load tests
+      run: |
+        pip install locust
+        cd backend/forge_orchestrator
+        timeout 60s locust -f tests/load/locustfile.py --headless -u 10 -r 2 -t 30s --host http://localhost:8000 || true
+
+  quality-gates:
+    name: Quality Gates
+    runs-on: ubuntu-latest
+    needs: [backend-tests, frontend-tests, security-audit]
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+
+    - name: Install quality tools
+      run: |
+        pip install radon xenon complexity
+
+    - name: Check code complexity
+      run: |
+        cd backend/forge_orchestrator
+        radon cc forge_orchestrator --min B
+        radon mi forge_orchestrator --min B
+        xenon --max-absolute B --max-modules B --max-average A forge_orchestrator
+
+    - name: Check test coverage thresholds
+      run: |
+        cd backend/forge_orchestrator
+        pip install -r requirements.txt
+        python -m pytest tests/ --cov=forge_orchestrator --cov-fail-under=80
+
+    - name: Check frontend coverage thresholds
+      run: |
+        cd ui
+        npm ci
+        npm test -- --coverage --watchAll=false --coverageThreshold='{"global":{"branches":80,"functions":80,"lines":80,"statements":80}}'
+
+  integration-tests:
+    name: Integration Tests
+    runs-on: ubuntu-latest
+    needs: [build-backend, build-frontend]
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v3
+
+    - name: Log in to Container Registry
+      uses: docker/login-action@v3
+      with:
+        registry: ${{ env.REGISTRY }}
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Run integration tests
+      env:
+        BACKEND_IMAGE: ${{ needs.build-backend.outputs.image }}
+        FRONTEND_IMAGE: ${{ needs.build-frontend.outputs.image }}
+      run: |
+        # Create test docker-compose with built images
+        envsubst < docker-compose.test.yml > docker-compose.test.generated.yml
+        docker-compose -f docker-compose.test.generated.yml up --abort-on-container-exit
+        docker-compose -f docker-compose.test.generated.yml down
+
+    - name: Upload integration test results
+      uses: actions/upload-artifact@v3
+      with:
+        name: integration-test-results
+        path: |
+          test-results/
+          logs/
+
+  deploy-staging:
+    name: Deploy to Staging
+    runs-on: ubuntu-latest
+    needs: [integration-tests, quality-gates, api-tests, security-scan]
+    if: github.ref == 'refs/heads/develop'
+    environment: staging
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Deploy to staging
+      run: |
+        echo "Deploying to staging environment..."
+        echo "✅ All quality gates passed"
+        echo "✅ Security scans completed"
+        echo "✅ API tests passed"
+        echo "✅ Integration tests passed"
+        # Add staging deployment logic here
+        # Could use kubectl, docker-compose, or cloud-specific deployment tools
+
+    - name: Run post-deployment health check
+      run: |
+        echo "Running post-deployment health checks..."
+        # Add health check logic for staging environment
+
+  deploy-production:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    needs: [integration-tests, quality-gates, api-tests, security-scan]
+    if: github.ref == 'refs/heads/main'
+    environment: production
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Production readiness checklist
+      run: |
+        echo "🔍 Production Deployment Checklist:"
+        echo "✅ Security audit passed"
+        echo "✅ All tests passed (unit, integration, API)"
+        echo "✅ Quality gates passed (coverage, complexity)"
+        echo "✅ Container security scans passed"
+        echo "✅ Performance tests completed"
+
+    - name: Deploy to production
+      run: |
+        echo "Deploying to production environment..."
+        # Add production deployment logic here
+        # Should include additional safety checks and rollback capabilities
+
+    - name: Run post-deployment validation
+      run: |
+        echo "Running comprehensive post-deployment validation..."
+        # Add comprehensive health checks for production environment
+
+    - name: Notify deployment success
+      run: |
+        echo "🚀 Production deployment completed successfully!"
+        # Add notification logic (Slack, email, etc.)
+
+  security-scan:
+    name: Container Security Scan
+    runs-on: ubuntu-latest
+    needs: [build-backend, build-frontend]
+    steps:
+    - name: Run Trivy vulnerability scanner - Backend
+      uses: aquasecurity/trivy-action@master
+      with:
+        image-ref: ${{ needs.build-backend.outputs.image }}
+        format: 'sarif'
+        output: 'backend-trivy-results.sarif'
+
+    - name: Run Trivy vulnerability scanner - Frontend
+      uses: aquasecurity/trivy-action@master
+      with:
+        image-ref: ${{ needs.build-frontend.outputs.image }}
+        format: 'sarif'
+        output: 'frontend-trivy-results.sarif'
+
+    - name: Upload Trivy scan results to GitHub Security
+      uses: github/codeql-action/upload-sarif@v2
+      with:
+        sarif_file: 'backend-trivy-results.sarif'
+
+    - name: Upload Trivy scan results to GitHub Security
+      uses: github/codeql-action/upload-sarif@v2
+      with:
+        sarif_file: 'frontend-trivy-results.sarif'

@@ -1,0 +1,282 @@
+{
+  "metadata": {
+    "generated_at": "2025-09-22T12:23:08.049944+00:00",
+    "total_workloads": 3,
+    "average_score": 80.0
+  },
+  "workload_reports": [
+    {
+      "workload_name": "cpu_intensive",
+      "timestamp": "2025-09-22T12:23:08.040203+00:00",
+      "profiling": {
+        "duration_ms": 0.73,
+        "cpu_percent": 0.0,
+        "memory_mb": 52.855,
+        "function_calls": 2,
+        "top_functions": [
+          {
+            "function": "comprehensive_reporter.py:394:cpu_workload",
+            "call_count": 1,
+            "cumulative_time_ms": 0.652,
+            "self_time_ms": 0.652,
+            "time_per_call_ms": 0.652
+          },
+          {
+            "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.012,
+            "self_time_ms": 0.012,
+            "time_per_call_ms": 0.012
+          }
+        ]
+      },
+      "memory_analysis": {
+        "current_rss_mb": 52.859,
+        "peak_mb": 0.0,
+        "allocations": [
+          {
+            "file": "C:\\Python313\\Lib\\tracemalloc.py",
+            "line": 551,
+            "size_kb": 0.06,
+            "count": 1
+          }
+        ],
+        "allocation_count": 1
+      },
+      "bottleneck_analysis": {
+        "regression_detected": false,
+        "findings": [],
+        "summary": "No bottlenecks detected"
+      },
+      "performance_score": {
+        "score": 100.0,
+        "grade": "A",
+        "factors": []
+      }
+    },
+    {
+      "workload_name": "memory_intensive",
+      "timestamp": "2025-09-22T12:23:08.046185+00:00",
+      "profiling": {
+        "duration_ms": 4.1850000000000005,
+        "cpu_percent": 371.6,
+        "memory_mb": 55.219,
+        "function_calls": 2,
+        "top_functions": [
+          {
+            "function": "comprehensive_reporter.py:400:memory_workload",
+            "call_count": 1,
+            "cumulative_time_ms": 4.1,
+            "self_time_ms": 4.1,
+            "time_per_call_ms": 4.1
+          },
+          {
+            "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.019,
+            "self_time_ms": 0.019,
+            "time_per_call_ms": 0.019
+          }
+        ]
+      },
+      "memory_analysis": {
+        "current_rss_mb": 54.055,
+        "peak_mb": 0.74,
+        "allocations": [
+          {
+            "file": "C:\\Users\\Nova_\\Nova\\nova_forge\\tools\\performance\\..\\..\\backend\\forge_orchestrator\\profiling\\profiler.py",
+            "line": 73,
+            "size_kb": 1.11,
+            "count": 20
+          },
+          {
+            "file": "C:\\Users\\Nova_\\Nova\\nova_forge\\tools\\performance\\..\\..\\backend\\forge_orchestrator\\profiling\\profiler.py",
+            "line": 83,
+            "size_kb": 0.71,
+            "count": 13
+          },
+          {
+            "file": "C:\\Users\\Nova_\\Nova\\nova_forge\\tools\\performance\\..\\..\\backend\\forge_orchestrator\\profiling\\profiler.py",
+            "line": 164,
+            "size_kb": 0.37,
+            "count": 1
+          },
+          {
+            "file": "C:\\Users\\Nova_\\Nova\\nova_forge\\tools\\performance\\..\\..\\backend\\forge_orchestrator\\profiling\\profiler.py",
+            "line": 70,
+            "size_kb": 0.36,
+            "count": 2
+          },
+          {
+            "file": "C:\\Users\\Nova_\\Nova\\nova_forge\\tools\\performance\\..\\..\\backend\\forge_orchestrator\\profiling\\memory_analyzer.py",
+            "line": 63,
+            "size_kb": 0.32,
+            "count": 1
+          }
+        ],
+        "allocation_count": 5
+      },
+      "bottleneck_analysis": {
+        "regression_detected": true,
+        "findings": [
+          {
+            "category": "cpu",
+            "severity": "critical",
+            "description": "CPU usage at 371.6% during memory_intensive",
+            "metadata": {
+              "duration_ms": 4.1850000000000005,
+              "top_functions": [
+                {
+                  "function": "comprehensive_reporter.py:400:memory_workload",
+                  "call_count": 1,
+                  "cumulative_time_ms": 4.1,
+                  "self_time_ms": 4.1,
+                  "time_per_call_ms": 4.1
+                },
+                {
+                  "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+                  "call_count": 1,
+                  "cumulative_time_ms": 0.019,
+                  "self_time_ms": 0.019,
+                  "time_per_call_ms": 0.019
+                }
+              ]
+            }
+          }
+        ],
+        "summary": "cpu:1"
+      },
+      "performance_score": {
+        "score": 40.0,
+        "grade": "F",
+        "factors": [
+          "CPU penalty: -15.0 (371.6%)",
+          "Critical bottleneck: -25 (cpu)",
+          "Performance regression: -20"
+        ]
+      }
+    },
+    {
+      "workload_name": "mixed_workload",
+      "timestamp": "2025-09-22T12:23:08.049827+00:00",
+      "profiling": {
+        "duration_ms": 2.464,
+        "cpu_percent": 0.0,
+        "memory_mb": 54.059,
+        "function_calls": 4,
+        "top_functions": [
+          {
+            "function": "comprehensive_reporter.py:403:mixed_workload",
+            "call_count": 1,
+            "cumulative_time_ms": 2.126,
+            "self_time_ms": 2.098,
+            "time_per_call_ms": 2.098
+          },
+          {
+            "function": "~:0:<built-in method builtins.sum>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.027,
+            "self_time_ms": 0.027,
+            "time_per_call_ms": 0.027
+          },
+          {
+            "function": "~:0:<method 'disable' of '_lsprof.Profiler' objects>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.02,
+            "self_time_ms": 0.02,
+            "time_per_call_ms": 0.02
+          },
+          {
+            "function": "~:0:<built-in method builtins.len>",
+            "call_count": 1,
+            "cumulative_time_ms": 0.001,
+            "self_time_ms": 0.001,
+            "time_per_call_ms": 0.001
+          }
+        ]
+      },
+      "memory_analysis": {
+        "current_rss_mb": 53.336,
+        "peak_mb": 0.74,
+        "allocations": [
+          {
+            "file": "C:\\Python313\\Lib\\tracemalloc.py",
+            "line": 67,
+            "size_kb": 2.81,
+            "count": 45
+          },
+          {
+            "file": "C:\\Python313\\Lib\\tracemalloc.py",
+            "line": 193,
+            "size_kb": 2.53,
+            "count": 54
+          },
+          {
+            "file": "C:\\Users\\Nova_\\Nova\\nova_forge\\tools\\performance\\..\\..\\backend\\forge_orchestrator\\profiling\\profiler.py",
+            "line": 73,
+            "size_kb": 2.12,
+            "count": 38
+          },
+          {
+            "file": "C:\\Users\\Nova_\\Nova\\nova_forge\\tools\\performance\\..\\..\\backend\\forge_orchestrator\\profiling\\profiler.py",
+            "line": 83,
+            "size_kb": 1.25,
+            "count": 23
+          },
+          {
+            "file": "C:\\Users\\Nova_\\Nova\\nova_forge\\tools\\performance\\..\\..\\backend\\forge_orchestrator\\profiling\\profiler.py",
+            "line": 164,
+            "size_kb": 0.89,
+            "count": 2
+          }
+        ],
+        "allocation_count": 5
+      },
+      "bottleneck_analysis": {
+        "regression_detected": false,
+        "findings": [],
+        "summary": "No bottlenecks detected"
+      },
+      "performance_score": {
+        "score": 100.0,
+        "grade": "A",
+        "factors": []
+      }
+    }
+  ],
+  "trend_analysis": {
+    "analysis_timestamp": "2025-09-22T12:23:08.050372+00:00",
+    "samples_analyzed": 3,
+    "time_span": {
+      "start": "2025-09-22T12:23:08.040203+00:00",
+      "end": "2025-09-22T12:23:08.049827+00:00"
+    },
+    "trends": {
+      "duration": {
+        "current": 2.464,
+        "baseline": 0.73,
+        "trend": "increasing",
+        "change_percent": 237.53424657534245,
+        "avg": 2.4596666666666667,
+        "std": 1.7275040762132325
+      },
+      "memory": {
+        "current": 53.336,
+        "baseline": 52.859,
+        "trend": "increasing",
+        "change_percent": 0.902400726460956,
+        "avg": 53.416666666666664,
+        "std": 0.6020667183405277
+      },
+      "performance_score": {
+        "current": 100.0,
+        "baseline": 100.0,
+        "trend": "stable",
+        "change_points": 0.0,
+        "avg": 80.0,
+        "std": 34.64101615137755
+      }
+    },
+    "summary": "Duration increasing by 237.5%; Memory usage increasing by 0.9%"
+  }
+}

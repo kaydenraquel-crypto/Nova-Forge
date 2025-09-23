@@ -1,0 +1,299 @@
+name: Test Metrics Collection
+
+on:
+  workflow_run:
+    workflows: ["CI/CD Pipeline", "Advanced Testing Pipeline"]
+    types: [completed]
+  schedule:
+    - cron: '0 */6 * * *'  # Every 6 hours
+  workflow_dispatch:
+    inputs:
+      collection_scope:
+        description: 'Metrics collection scope'
+        required: false
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - coverage
+          - performance
+          - quality
+
+env:
+  METRICS_NAMESPACE: nova-forge-testing
+  PROMETHEUS_URL: http://prometheus-service.monitoring.svc.cluster.local:9090
+
+jobs:
+  collect-test-metrics:
+    name: Collect Test Metrics
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+
+    - name: Install dependencies
+      run: |
+        pip install prometheus-client requests pandas numpy matplotlib seaborn
+        pip install psycopg2-binary redis
+
+    - name: Collect coverage metrics
+      if: inputs.collection_scope == 'all' || inputs.collection_scope == 'coverage'
+      env:
+        DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
+      run: |
+        python tests/framework/metrics/coverage_collector.py \
+          --output-file coverage-metrics.json \
+          --time-range "24h" \
+          --format prometheus
+
+    - name: Collect performance metrics
+      if: inputs.collection_scope == 'all' || inputs.collection_scope == 'performance'
+      env:
+        PROMETHEUS_URL: ${{ env.PROMETHEUS_URL }}
+      run: |
+        python tests/framework/metrics/performance_collector.py \
+          --prometheus-url ${{ env.PROMETHEUS_URL }} \
+          --output-file performance-metrics.json \
+          --time-range "24h"
+
+    - name: Collect quality metrics
+      if: inputs.collection_scope == 'all' || inputs.collection_scope == 'quality'
+      run: |
+        python tests/framework/metrics/quality_collector.py \
+          --output-file quality-metrics.json \
+          --include-complexity \
+          --include-maintainability
+
+    - name: Generate metric trends
+      run: |
+        python tests/framework/metrics/trend_analyzer.py \
+          --input-files coverage-metrics.json,performance-metrics.json,quality-metrics.json \
+          --output-file metric-trends.json \
+          --trend-period "7d"
+
+    - name: Create metrics dashboard
+      run: |
+        python tests/framework/metrics/dashboard_generator.py \
+          --metrics-file metric-trends.json \
+          --output-dir metrics-dashboard \
+          --format html
+
+    - name: Push metrics to Prometheus
+      env:
+        PROMETHEUS_PUSHGATEWAY: ${{ secrets.PROMETHEUS_PUSHGATEWAY_URL }}
+      run: |
+        python tests/framework/metrics/prometheus_pusher.py \
+          --metrics-file metric-trends.json \
+          --pushgateway-url ${{ env.PROMETHEUS_PUSHGATEWAY }} \
+          --job-name "nova-forge-test-metrics"
+
+    - name: Upload metrics artifacts
+      uses: actions/upload-artifact@v3
+      with:
+        name: test-metrics-${{ github.run_id }}
+        path: |
+          coverage-metrics.json
+          performance-metrics.json
+          quality-metrics.json
+          metric-trends.json
+          metrics-dashboard/
+
+  generate-test-reports:
+    name: Generate Test Reports
+    runs-on: ubuntu-latest
+    needs: collect-test-metrics
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Download metrics artifacts
+      uses: actions/download-artifact@v3
+      with:
+        name: test-metrics-${{ github.run_id }}
+
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+
+    - name: Install reporting tools
+      run: |
+        pip install jinja2 plotly pandas reportlab weasyprint
+
+    - name: Generate weekly test report
+      run: |
+        python tests/framework/reporting/weekly_report_generator.py \
+          --metrics-dir . \
+          --output-file weekly-test-report.html \
+          --include-charts \
+          --include-trends
+
+    - name: Generate monthly test report
+      if: github.event.schedule == '0 0 1 * *'  # First day of month
+      run: |
+        python tests/framework/reporting/monthly_report_generator.py \
+          --metrics-dir . \
+          --output-file monthly-test-report.pdf \
+          --include-executive-summary
+
+    - name: Generate test health scorecard
+      run: |
+        python tests/framework/reporting/health_scorecard_generator.py \
+          --metrics-file metric-trends.json \
+          --output-file test-health-scorecard.json \
+          --thresholds-file tests/framework/config/health_thresholds.yaml
+
+    - name: Upload test reports
+      uses: actions/upload-artifact@v3
+      with:
+        name: test-reports-${{ github.run_id }}
+        path: |
+          weekly-test-report.html
+          monthly-test-report.pdf
+          test-health-scorecard.json
+
+  send-notifications:
+    name: Send Test Notifications
+    runs-on: ubuntu-latest
+    needs: [collect-test-metrics, generate-test-reports]
+    if: always()
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Download artifacts
+      uses: actions/download-artifact@v3
+
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+
+    - name: Install notification tools
+      run: |
+        pip install slack-sdk sendgrid jinja2
+
+    - name: Check test health thresholds
+      id: health-check
+      run: |
+        python tests/framework/notifications/health_checker.py \
+          --scorecard-file test-health-scorecard.json \
+          --thresholds-file tests/framework/config/health_thresholds.yaml \
+          --output-file health-status.json
+
+        # Set output for conditional notifications
+        HEALTH_STATUS=$(cat health-status.json | jq -r '.overall_status')
+        echo "status=${HEALTH_STATUS}" >> $GITHUB_OUTPUT
+
+    - name: Send Slack notification for degraded health
+      if: steps.health-check.outputs.status == 'degraded' || steps.health-check.outputs.status == 'critical'
+      env:
+        SLACK_TOKEN: ${{ secrets.SLACK_TOKEN }}
+        SLACK_CHANNEL: ${{ secrets.SLACK_CHANNEL_ALERTS }}
+      run: |
+        python tests/framework/notifications/slack_notifier.py \
+          --token ${{ env.SLACK_TOKEN }} \
+          --channel ${{ env.SLACK_CHANNEL }} \
+          --status-file health-status.json \
+          --template tests/framework/templates/slack_alert.json
+
+    - name: Send email report
+      if: github.event.schedule == '0 0 * * 1'  # Weekly on Mondays
+      env:
+        SENDGRID_API_KEY: ${{ secrets.SENDGRID_API_KEY }}
+        REPORT_RECIPIENTS: ${{ secrets.TEST_REPORT_RECIPIENTS }}
+      run: |
+        python tests/framework/notifications/email_notifier.py \
+          --api-key ${{ env.SENDGRID_API_KEY }} \
+          --recipients ${{ env.REPORT_RECIPIENTS }} \
+          --report-file weekly-test-report.html \
+          --template tests/framework/templates/weekly_email.html
+
+    - name: Create GitHub issue for critical failures
+      if: steps.health-check.outputs.status == 'critical'
+      uses: actions/github-script@v6
+      with:
+        script: |
+          const fs = require('fs');
+          const healthStatus = JSON.parse(fs.readFileSync('health-status.json', 'utf8'));
+
+          const issueBody = `
+          ## 🚨 Critical Test Health Issue Detected
+
+          **Overall Status**: ${healthStatus.overall_status}
+          **Detection Time**: ${new Date().toISOString()}
+
+          ### Critical Issues:
+          ${healthStatus.critical_issues.map(issue => `- ${issue}`).join('\n')}
+
+          ### Metrics Summary:
+          - **Coverage**: ${healthStatus.metrics.coverage}%
+          - **Performance Score**: ${healthStatus.metrics.performance_score}
+          - **Quality Score**: ${healthStatus.metrics.quality_score}
+
+          ### Recommended Actions:
+          ${healthStatus.recommendations.map(rec => `- ${rec}`).join('\n')}
+
+          **Auto-generated by**: Test Metrics Collection Workflow
+          **Run ID**: ${context.runId}
+          `;
+
+          github.rest.issues.create({
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            title: `🚨 Critical Test Health Issue - ${new Date().toISOString().split('T')[0]}`,
+            body: issueBody,
+            labels: ['test-health', 'critical', 'automated']
+          });
+
+  update-test-dashboards:
+    name: Update Test Dashboards
+    runs-on: ubuntu-latest
+    needs: collect-test-metrics
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Download metrics artifacts
+      uses: actions/download-artifact@v3
+      with:
+        name: test-metrics-${{ github.run_id }}
+
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+
+    - name: Install dashboard tools
+      run: |
+        pip install grafana-api requests
+
+    - name: Update Grafana dashboards
+      env:
+        GRAFANA_URL: ${{ secrets.GRAFANA_URL }}
+        GRAFANA_API_KEY: ${{ secrets.GRAFANA_API_KEY }}
+      run: |
+        python tests/framework/dashboards/grafana_updater.py \
+          --grafana-url ${{ env.GRAFANA_URL }} \
+          --api-key ${{ env.GRAFANA_API_KEY }} \
+          --metrics-file metric-trends.json \
+          --dashboard-config tests/framework/config/grafana_dashboards.yaml
+
+    - name: Update quality gates dashboard
+      env:
+        GRAFANA_URL: ${{ secrets.GRAFANA_URL }}
+        GRAFANA_API_KEY: ${{ secrets.GRAFANA_API_KEY }}
+      run: |
+        python tests/framework/dashboards/quality_gates_updater.py \
+          --grafana-url ${{ env.GRAFANA_URL }} \
+          --api-key ${{ env.GRAFANA_API_KEY }} \
+          --health-file test-health-scorecard.json
+
+    - name: Deploy static dashboard to GitHub Pages
+      if: github.ref == 'refs/heads/main'
+      uses: peaceiris/actions-gh-pages@v3
+      with:
+        github_token: ${{ secrets.GITHUB_TOKEN }}
+        publish_dir: ./metrics-dashboard
+        destination_dir: test-metrics

@@ -1,0 +1,534 @@
+name: Advanced Testing Pipeline
+
+on:
+  workflow_call:
+    inputs:
+      test_environment:
+        description: 'Test environment to use'
+        required: false
+        default: 'ci'
+        type: string
+      parallel_execution:
+        description: 'Enable parallel test execution'
+        required: false
+        default: true
+        type: boolean
+      test_selector:
+        description: 'Test selector pattern'
+        required: false
+        default: 'all'
+        type: string
+    outputs:
+      test_results:
+        description: 'Aggregated test results'
+        value: ${{ jobs.aggregate-results.outputs.results }}
+      coverage_report:
+        description: 'Coverage report URL'
+        value: ${{ jobs.aggregate-results.outputs.coverage_url }}
+
+env:
+  TEST_NAMESPACE: nova-forge-testing
+  TEST_REGISTRY: ghcr.io
+  PARALLEL_WORKERS: 4
+
+jobs:
+  setup-test-infrastructure:
+    name: Setup Test Infrastructure
+    runs-on: ubuntu-latest
+    outputs:
+      test_executor_image: ${{ steps.build.outputs.test_executor_image }}
+      test_env_manager_image: ${{ steps.build.outputs.test_env_manager_image }}
+      environment_id: ${{ steps.env.outputs.environment_id }}
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v3
+
+    - name: Log in to Container Registry
+      uses: docker/login-action@v3
+      with:
+        registry: ${{ env.TEST_REGISTRY }}
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Build test executor image
+      id: build-executor
+      uses: docker/build-push-action@v5
+      with:
+        context: .
+        file: infrastructure/testing/docker/Dockerfile.test-executor
+        push: true
+        tags: ${{ env.TEST_REGISTRY }}/${{ github.repository }}/test-executor:${{ github.sha }}
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+
+    - name: Build test environment manager image
+      id: build-env-manager
+      uses: docker/build-push-action@v5
+      with:
+        context: .
+        file: infrastructure/testing/docker/Dockerfile.test-env-manager
+        push: true
+        tags: ${{ env.TEST_REGISTRY }}/${{ github.repository }}/test-env-manager:${{ github.sha }}
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+
+    - name: Set up Kubernetes tools
+      uses: azure/setup-kubectl@v3
+      with:
+        version: 'v1.28.0'
+
+    - name: Set up Helm
+      uses: azure/setup-helm@v3
+      with:
+        version: '3.12.0'
+
+    - name: Deploy test infrastructure
+      env:
+        KUBECONFIG: ${{ secrets.KUBECONFIG }}
+      run: |
+        # Apply test infrastructure
+        kubectl apply -f infrastructure/testing/kubernetes/test-environment-namespace.yaml
+        kubectl apply -f infrastructure/testing/kubernetes/test-storage-pvc.yaml
+
+        # Install test infrastructure Helm chart
+        helm upgrade --install test-infrastructure \
+          infrastructure/testing/helm/test-infrastructure \
+          --namespace ${{ env.TEST_NAMESPACE }} \
+          --create-namespace \
+          --set testExecutor.image.tag=${{ github.sha }} \
+          --set testEnvironmentManager.image.tag=${{ github.sha }} \
+          --wait --timeout=600s
+
+    - name: Generate test environment ID
+      id: env
+      run: |
+        ENV_ID="test-env-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+        echo "environment_id=${ENV_ID}" >> $GITHUB_OUTPUT
+        echo "Generated environment ID: ${ENV_ID}"
+
+    - name: Output images
+      id: build
+      run: |
+        echo "test_executor_image=${{ env.TEST_REGISTRY }}/${{ github.repository }}/test-executor:${{ github.sha }}" >> $GITHUB_OUTPUT
+        echo "test_env_manager_image=${{ env.TEST_REGISTRY }}/${{ github.repository }}/test-env-manager:${{ github.sha }}" >> $GITHUB_OUTPUT
+
+  unit-tests-parallel:
+    name: Unit Tests (Parallel)
+    runs-on: ubuntu-latest
+    needs: setup-test-infrastructure
+    if: inputs.parallel_execution
+    strategy:
+      matrix:
+        test_group: [1, 2, 3, 4]
+      fail-fast: false
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+
+    - name: Install dependencies
+      run: |
+        cd backend/forge_orchestrator
+        pip install -r requirements.txt
+        pip install pytest-xdist pytest-split
+
+    - name: Run parallel unit tests
+      env:
+        TEST_GROUP: ${{ matrix.test_group }}
+        TOTAL_GROUPS: 4
+        FORGE_ENV: testing
+        REDIS_URL: redis://localhost:6379/0
+      run: |
+        cd backend/forge_orchestrator
+        # Split tests into groups and run in parallel
+        python -m pytest tests/unit/ \
+          --splits=${{ env.TOTAL_GROUPS }} \
+          --group=${{ matrix.test_group }} \
+          -v --tb=short \
+          --cov=forge_orchestrator \
+          --cov-report=xml:coverage-group-${{ matrix.test_group }}.xml \
+          --junitxml=test-results-group-${{ matrix.test_group }}.xml
+
+    - name: Upload test results
+      uses: actions/upload-artifact@v3
+      with:
+        name: unit-test-results-group-${{ matrix.test_group }}
+        path: |
+          backend/forge_orchestrator/coverage-group-${{ matrix.test_group }}.xml
+          backend/forge_orchestrator/test-results-group-${{ matrix.test_group }}.xml
+
+  integration-tests-parallel:
+    name: Integration Tests (Parallel)
+    runs-on: ubuntu-latest
+    needs: setup-test-infrastructure
+    if: inputs.parallel_execution
+    strategy:
+      matrix:
+        test_suite: [api, workflow, data, security]
+      fail-fast: false
+    services:
+      redis:
+        image: redis:7-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 6379:6379
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: test_password
+          POSTGRES_USER: test_user
+          POSTGRES_DB: test_db
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+
+    - name: Install dependencies
+      run: |
+        cd backend/forge_orchestrator
+        pip install -r requirements.txt
+
+    - name: Run integration test suite
+      env:
+        TEST_SUITE: ${{ matrix.test_suite }}
+        FORGE_DATABASE_URL: postgresql://test_user:test_password@localhost:5432/test_db
+        FORGE_REDIS_URL: redis://localhost:6379/0
+        FORGE_ENV: testing
+        ENVIRONMENT_ID: ${{ needs.setup-test-infrastructure.outputs.environment_id }}
+      run: |
+        cd backend/forge_orchestrator
+        python -m pytest tests/integration/${{ matrix.test_suite }}/ \
+          -v --tb=short \
+          --cov=forge_orchestrator \
+          --cov-report=xml:coverage-integration-${{ matrix.test_suite }}.xml \
+          --junitxml=test-results-integration-${{ matrix.test_suite }}.xml
+
+    - name: Upload test results
+      uses: actions/upload-artifact@v3
+      with:
+        name: integration-test-results-${{ matrix.test_suite }}
+        path: |
+          backend/forge_orchestrator/coverage-integration-${{ matrix.test_suite }}.xml
+          backend/forge_orchestrator/test-results-integration-${{ matrix.test_suite }}.xml
+
+  e2e-tests-parallel:
+    name: E2E Tests (Parallel)
+    runs-on: ubuntu-latest
+    needs: setup-test-infrastructure
+    strategy:
+      matrix:
+        browser: [chromium, firefox]
+        test_group: [critical, regression, smoke]
+      fail-fast: false
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '18'
+        cache: 'npm'
+        cache-dependency-path: ui/package-lock.json
+
+    - name: Install dependencies
+      run: |
+        cd ui
+        npm ci
+        npx playwright install ${{ matrix.browser }}
+
+    - name: Run E2E tests
+      env:
+        BROWSER: ${{ matrix.browser }}
+        TEST_GROUP: ${{ matrix.test_group }}
+        ENVIRONMENT_ID: ${{ needs.setup-test-infrastructure.outputs.environment_id }}
+      run: |
+        cd ui
+        npx playwright test \
+          --project=${{ matrix.browser }} \
+          --grep="@${{ matrix.test_group }}" \
+          --reporter=junit \
+          --output-dir=test-results-${{ matrix.browser }}-${{ matrix.test_group }}
+
+    - name: Upload E2E test results
+      uses: actions/upload-artifact@v3
+      with:
+        name: e2e-test-results-${{ matrix.browser }}-${{ matrix.test_group }}
+        path: |
+          ui/test-results-${{ matrix.browser }}-${{ matrix.test_group }}/
+          ui/playwright-report/
+
+  performance-tests:
+    name: Performance Tests
+    runs-on: ubuntu-latest
+    needs: setup-test-infrastructure
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up K6
+      run: |
+        sudo gpg -k
+        sudo gpg --no-default-keyring --keyring /usr/share/keyrings/k6-archive-keyring.gpg --keyserver hkp://keyserver.ubuntu.com:80 --recv-keys C5AD17C747E3415A3642D57D77C6C491D6AC1D69
+        echo "deb [signed-by=/usr/share/keyrings/k6-archive-keyring.gpg] https://dl.k6.io/deb stable main" | sudo tee /etc/apt/sources.list.d/k6.list
+        sudo apt-get update
+        sudo apt-get install k6
+
+    - name: Run load tests
+      env:
+        ENVIRONMENT_ID: ${{ needs.setup-test-infrastructure.outputs.environment_id }}
+      run: |
+        cd tests/performance
+        k6 run \
+          --out json=load-test-results.json \
+          --env ENVIRONMENT_ID=${{ env.ENVIRONMENT_ID }} \
+          load-tests.js
+
+    - name: Run stress tests
+      env:
+        ENVIRONMENT_ID: ${{ needs.setup-test-infrastructure.outputs.environment_id }}
+      run: |
+        cd tests/performance
+        k6 run \
+          --out json=stress-test-results.json \
+          --env ENVIRONMENT_ID=${{ env.ENVIRONMENT_ID }} \
+          stress-tests.js
+
+    - name: Upload performance test results
+      uses: actions/upload-artifact@v3
+      with:
+        name: performance-test-results
+        path: |
+          tests/performance/load-test-results.json
+          tests/performance/stress-test-results.json
+
+  security-tests:
+    name: Security Tests
+    runs-on: ubuntu-latest
+    needs: setup-test-infrastructure
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+
+    - name: Install security testing tools
+      run: |
+        pip install safety bandit semgrep
+        # Install OWASP ZAP
+        wget -N https://github.com/zaproxy/zaproxy/releases/download/v2.14.0/ZAP_2_14_0_unix.sh
+        chmod +x ZAP_2_14_0_unix.sh
+        sudo ./ZAP_2_14_0_unix.sh -q
+
+    - name: Run SAST scans
+      run: |
+        cd backend/forge_orchestrator
+        bandit -r forge_orchestrator -f json -o bandit-report.json
+        safety check --json --output safety-report.json
+        semgrep --config=auto --json --output=semgrep-report.json forge_orchestrator/
+
+    - name: Run DAST scans
+      env:
+        ENVIRONMENT_ID: ${{ needs.setup-test-infrastructure.outputs.environment_id }}
+      run: |
+        # Start ZAP daemon
+        /opt/zaproxy/zap.sh -daemon -host 0.0.0.0 -port 8080 &
+        sleep 30
+
+        # Run DAST scan
+        python tests/security/dast_scan.py \
+          --target-url "http://test-executor-service.nova-forge-testing.svc.cluster.local" \
+          --report-file dast-report.json
+
+    - name: Upload security test results
+      uses: actions/upload-artifact@v3
+      with:
+        name: security-test-results
+        path: |
+          backend/forge_orchestrator/bandit-report.json
+          backend/forge_orchestrator/safety-report.json
+          backend/forge_orchestrator/semgrep-report.json
+          dast-report.json
+
+  test-failure-analysis:
+    name: Test Failure Analysis
+    runs-on: ubuntu-latest
+    needs: [unit-tests-parallel, integration-tests-parallel, e2e-tests-parallel]
+    if: always()
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Download all test artifacts
+      uses: actions/download-artifact@v3
+
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+
+    - name: Install analysis tools
+      run: |
+        pip install junitparser pytest-json-report lxml
+
+    - name: Analyze test failures
+      run: |
+        python tests/framework/failure_analyzer.py \
+          --input-dir . \
+          --output-file test-failure-analysis.json \
+          --failure-threshold 5
+
+    - name: Generate failure notifications
+      if: failure()
+      run: |
+        python tests/framework/notification_generator.py \
+          --analysis-file test-failure-analysis.json \
+          --notification-type github \
+          --output-file failure-notifications.json
+
+    - name: Upload failure analysis
+      uses: actions/upload-artifact@v3
+      with:
+        name: test-failure-analysis
+        path: |
+          test-failure-analysis.json
+          failure-notifications.json
+
+  aggregate-results:
+    name: Aggregate Test Results
+    runs-on: ubuntu-latest
+    needs: [unit-tests-parallel, integration-tests-parallel, e2e-tests-parallel, performance-tests, security-tests]
+    if: always()
+    outputs:
+      results: ${{ steps.aggregate.outputs.results }}
+      coverage_url: ${{ steps.coverage.outputs.url }}
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Download all test artifacts
+      uses: actions/download-artifact@v3
+
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+
+    - name: Install aggregation tools
+      run: |
+        pip install coverage pytest-cov junitparser
+
+    - name: Aggregate test results
+      id: aggregate
+      run: |
+        python tests/framework/result_aggregator.py \
+          --input-dir . \
+          --output-file aggregated-results.json \
+          --format json
+
+        # Set output for downstream jobs
+        RESULTS=$(cat aggregated-results.json | jq -c .)
+        echo "results=${RESULTS}" >> $GITHUB_OUTPUT
+
+    - name: Merge coverage reports
+      id: coverage
+      run: |
+        # Merge all coverage reports
+        coverage combine coverage-*.xml
+        coverage xml -o merged-coverage.xml
+        coverage html -d coverage-html
+
+        # Upload to codecov or similar service
+        echo "url=https://codecov.io/gh/${{ github.repository }}/commit/${{ github.sha }}" >> $GITHUB_OUTPUT
+
+    - name: Generate test metrics
+      run: |
+        python tests/framework/metrics_generator.py \
+          --results-file aggregated-results.json \
+          --coverage-file merged-coverage.xml \
+          --output-file test-metrics.json
+
+    - name: Create test summary
+      run: |
+        python tests/framework/summary_generator.py \
+          --results-file aggregated-results.json \
+          --metrics-file test-metrics.json \
+          --output-file test-summary.md
+
+    - name: Upload aggregated results
+      uses: actions/upload-artifact@v3
+      with:
+        name: aggregated-test-results
+        path: |
+          aggregated-results.json
+          merged-coverage.xml
+          coverage-html/
+          test-metrics.json
+          test-summary.md
+
+    - name: Comment PR with test summary
+      if: github.event_name == 'pull_request'
+      uses: actions/github-script@v6
+      with:
+        script: |
+          const fs = require('fs');
+          const summary = fs.readFileSync('test-summary.md', 'utf8');
+
+          github.rest.issues.createComment({
+            issue_number: context.issue.number,
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            body: summary
+          });
+
+  cleanup-test-infrastructure:
+    name: Cleanup Test Infrastructure
+    runs-on: ubuntu-latest
+    needs: [aggregate-results]
+    if: always()
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Kubernetes tools
+      uses: azure/setup-kubectl@v3
+      with:
+        version: 'v1.28.0'
+
+    - name: Set up Ansible
+      run: |
+        pip install ansible kubernetes
+
+    - name: Run test cleanup
+      env:
+        KUBECONFIG: ${{ secrets.KUBECONFIG }}
+        ENVIRONMENT_ID: ${{ needs.setup-test-infrastructure.outputs.environment_id }}
+      run: |
+        ansible-playbook \
+          infrastructure/testing/ansible/test-cleanup.yml \
+          -e cleanup_mode=selective \
+          -e preserve_data=true \
+          -e environment_id=${{ env.ENVIRONMENT_ID }}
+
+    - name: Cleanup summary
+      run: |
+        echo "✅ Test infrastructure cleanup completed"
+        echo "Environment ID: ${{ needs.setup-test-infrastructure.outputs.environment_id }}"
+        echo "Cleanup mode: selective"
+        echo "Data preserved: true"

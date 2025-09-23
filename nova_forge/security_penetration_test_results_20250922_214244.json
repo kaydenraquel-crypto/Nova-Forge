@@ -1,0 +1,1058 @@
+{
+  "summary": {
+    "total_tests_executed": 8,
+    "total_findings": 47,
+    "severity_breakdown": {
+      "CRITICAL": 0,
+      "HIGH": 14,
+      "MEDIUM": 31,
+      "LOW": 1,
+      "INFO": 1
+    },
+    "security_score": 0,
+    "security_grade": "F",
+    "execution_time_seconds": 42.94,
+    "test_completion_time": "2025-09-22T21:42:44.293726"
+  },
+  "test_results": [
+    {
+      "test_name": "OWASP Top 10 Testing",
+      "status": "COMPLETED",
+      "findings": [
+        {
+          "id": "AC001",
+          "title": "Missing Authorization Decorators",
+          "severity": "MEDIUM",
+          "category": "Access Control",
+          "description": "Authentication file backend/forge_orchestrator/auth/middleware.py may be missing proper authorization decorators",
+          "location": "backend/forge_orchestrator/auth/middleware.py",
+          "remediation": "Implement @require_auth decorators on all protected endpoints",
+          "cve_references": []
+        },
+        {
+          "id": "AC002",
+          "title": "Potential Authentication Bypass",
+          "severity": "HIGH",
+          "category": "Access Control",
+          "description": "Potential authentication bypass found in backend/forge_orchestrator/auth/middleware.py",
+          "location": "backend/forge_orchestrator/auth/middleware.py",
+          "remediation": "Remove authentication bypass mechanisms in production",
+          "cve_references": []
+        },
+        {
+          "id": "AC001",
+          "title": "Missing Authorization Decorators",
+          "severity": "MEDIUM",
+          "category": "Access Control",
+          "description": "Authentication file backend/forge_orchestrator/auth/routes.py may be missing proper authorization decorators",
+          "location": "backend/forge_orchestrator/auth/routes.py",
+          "remediation": "Implement @require_auth decorators on all protected endpoints",
+          "cve_references": []
+        },
+        {
+          "id": "AC001",
+          "title": "Missing Authorization Decorators",
+          "severity": "MEDIUM",
+          "category": "Access Control",
+          "description": "Authentication file ui/src/lib/auth.ts may be missing proper authorization decorators",
+          "location": "ui/src/lib/auth.ts",
+          "remediation": "Implement @require_auth decorators on all protected endpoints",
+          "cve_references": []
+        },
+        {
+          "id": "INJ001",
+          "title": "Potential SQL Injection",
+          "severity": "HIGH",
+          "category": "Injection",
+          "description": "Potential SQL injection vulnerability using f-strings in .\\comprehensive_integration_test.py",
+          "location": ".\\comprehensive_integration_test.py",
+          "remediation": "Use parameterized queries or ORM methods",
+          "cve_references": []
+        },
+        {
+          "id": "INJ001",
+          "title": "Potential SQL Injection",
+          "severity": "HIGH",
+          "category": "Injection",
+          "description": "Potential SQL injection vulnerability using f-strings in .\\security_penetration_test.py",
+          "location": ".\\security_penetration_test.py",
+          "remediation": "Use parameterized queries or ORM methods",
+          "cve_references": []
+        },
+        {
+          "id": "INJ001",
+          "title": "Potential SQL Injection",
+          "severity": "HIGH",
+          "category": "Injection",
+          "description": "Potential SQL injection vulnerability using f-strings in .\\automation\\tests\\test_review_engine.py",
+          "location": ".\\automation\\tests\\test_review_engine.py",
+          "remediation": "Use parameterized queries or ORM methods",
+          "cve_references": []
+        },
+        {
+          "id": "INJ001",
+          "title": "Potential SQL Injection",
+          "severity": "HIGH",
+          "category": "Injection",
+          "description": "Potential SQL injection vulnerability using f-strings in .\\automation\\tests\\validation_suite.py",
+          "location": ".\\automation\\tests\\validation_suite.py",
+          "remediation": "Use parameterized queries or ORM methods",
+          "cve_references": []
+        },
+        {
+          "id": "INJ001",
+          "title": "Potential SQL Injection",
+          "severity": "HIGH",
+          "category": "Injection",
+          "description": "Potential SQL injection vulnerability using f-strings in .\\backend\\forge_orchestrator\\state\\persistence\\postgres_store.py",
+          "location": ".\\backend\\forge_orchestrator\\state\\persistence\\postgres_store.py",
+          "remediation": "Use parameterized queries or ORM methods",
+          "cve_references": []
+        },
+        {
+          "id": "INJ001",
+          "title": "Potential SQL Injection",
+          "severity": "HIGH",
+          "category": "Injection",
+          "description": "Potential SQL injection vulnerability using f-strings in .\\backend\\forge_orchestrator\\tests\\test_monitoring_performance.py",
+          "location": ".\\backend\\forge_orchestrator\\tests\\test_monitoring_performance.py",
+          "remediation": "Use parameterized queries or ORM methods",
+          "cve_references": []
+        },
+        {
+          "id": "INJ002",
+          "title": "Potential SQL Injection via format()",
+          "severity": "HIGH",
+          "category": "Injection",
+          "description": "Potential SQL injection using .format() in .\\backend\\quality_assurance\\security\\security_rules.py",
+          "location": ".\\backend\\quality_assurance\\security\\security_rules.py",
+          "remediation": "Use parameterized queries or ORM methods",
+          "cve_references": []
+        },
+        {
+          "id": "INJ001",
+          "title": "Potential SQL Injection",
+          "severity": "HIGH",
+          "category": "Injection",
+          "description": "Potential SQL injection vulnerability using f-strings in .\\tests\\data_management\\management\\data_provisioner.py",
+          "location": ".\\tests\\data_management\\management\\data_provisioner.py",
+          "remediation": "Use parameterized queries or ORM methods",
+          "cve_references": []
+        },
+        {
+          "id": "VC001",
+          "title": "Dependency Security Scan Needed",
+          "severity": "INFO",
+          "category": "Vulnerable Components",
+          "description": "Dependencies in backend/forge_orchestrator/requirements.txt should be scanned for vulnerabilities",
+          "location": "backend/forge_orchestrator/requirements.txt",
+          "remediation": "Run 'pip-audit' or 'npm audit' to check for vulnerable dependencies",
+          "cve_references": []
+        },
+        {
+          "id": "SSRF001",
+          "title": "Potential SSRF Vulnerability",
+          "severity": "MEDIUM",
+          "category": "SSRF",
+          "description": "Potential SSRF in .\\security_penetration_test.py - user-controlled URLs",
+          "location": ".\\security_penetration_test.py",
+          "remediation": "Validate and whitelist URLs before making external requests",
+          "cve_references": []
+        },
+        {
+          "id": "SSRF001",
+          "title": "Potential SSRF Vulnerability",
+          "severity": "MEDIUM",
+          "category": "SSRF",
+          "description": "Potential SSRF in .\\automation\\documentation\\example_generator.py - user-controlled URLs",
+          "location": ".\\automation\\documentation\\example_generator.py",
+          "remediation": "Validate and whitelist URLs before making external requests",
+          "cve_references": []
+        },
+        {
+          "id": "SSRF001",
+          "title": "Potential SSRF Vulnerability",
+          "severity": "MEDIUM",
+          "category": "SSRF",
+          "description": "Potential SSRF in .\\automation\\documentation\\test_documentation_system.py - user-controlled URLs",
+          "location": ".\\automation\\documentation\\test_documentation_system.py",
+          "remediation": "Validate and whitelist URLs before making external requests",
+          "cve_references": []
+        },
+        {
+          "id": "SSRF001",
+          "title": "Potential SSRF Vulnerability",
+          "severity": "MEDIUM",
+          "category": "SSRF",
+          "description": "Potential SSRF in .\\automation\\documentation\\generators\\code_example_generator.py - user-controlled URLs",
+          "location": ".\\automation\\documentation\\generators\\code_example_generator.py",
+          "remediation": "Validate and whitelist URLs before making external requests",
+          "cve_references": []
+        },
+        {
+          "id": "SSRF001",
+          "title": "Potential SSRF Vulnerability",
+          "severity": "MEDIUM",
+          "category": "SSRF",
+          "description": "Potential SSRF in .\\automation\\security\\scanners\\dast_scanner.py - user-controlled URLs",
+          "location": ".\\automation\\security\\scanners\\dast_scanner.py",
+          "remediation": "Validate and whitelist URLs before making external requests",
+          "cve_references": []
+        },
+        {
+          "id": "SSRF001",
+          "title": "Potential SSRF Vulnerability",
+          "severity": "MEDIUM",
+          "category": "SSRF",
+          "description": "Potential SSRF in .\\infrastructure\\monitoring\\stack\\custom-metrics\\nova-forge-metrics.py - user-controlled URLs",
+          "location": ".\\infrastructure\\monitoring\\stack\\custom-metrics\\nova-forge-metrics.py",
+          "remediation": "Validate and whitelist URLs before making external requests",
+          "cve_references": []
+        },
+        {
+          "id": "SSRF001",
+          "title": "Potential SSRF Vulnerability",
+          "severity": "MEDIUM",
+          "category": "SSRF",
+          "description": "Potential SSRF in .\\scripts\\run_performance_tests.py - user-controlled URLs",
+          "location": ".\\scripts\\run_performance_tests.py",
+          "remediation": "Validate and whitelist URLs before making external requests",
+          "cve_references": []
+        },
+        {
+          "id": "SSRF001",
+          "title": "Potential SSRF Vulnerability",
+          "severity": "MEDIUM",
+          "category": "SSRF",
+          "description": "Potential SSRF in .\\security\\hardening\\network\\api_security_headers.py - user-controlled URLs",
+          "location": ".\\security\\hardening\\network\\api_security_headers.py",
+          "remediation": "Validate and whitelist URLs before making external requests",
+          "cve_references": []
+        },
+        {
+          "id": "SSRF001",
+          "title": "Potential SSRF Vulnerability",
+          "severity": "MEDIUM",
+          "category": "SSRF",
+          "description": "Potential SSRF in .\\security\\scanning\\semgrep_integration.py - user-controlled URLs",
+          "location": ".\\security\\scanning\\semgrep_integration.py",
+          "remediation": "Validate and whitelist URLs before making external requests",
+          "cve_references": []
+        }
+      ],
+      "execution_time": 0.4758799076080322,
+      "details": {}
+    },
+    {
+      "test_name": "API Security Testing",
+      "status": "COMPLETED",
+      "findings": [
+        {
+          "id": "API001",
+          "title": "Potential Hardcoded API Key",
+          "severity": "HIGH",
+          "category": "API Security",
+          "description": "Potential hardcoded API key in .\\automation\\integration\\scenarios\\failure_scenarios.py",
+          "location": ".\\automation\\integration\\scenarios\\failure_scenarios.py",
+          "remediation": "Use environment variables for API keys",
+          "cve_references": []
+        },
+        {
+          "id": "API001",
+          "title": "Potential Hardcoded API Key",
+          "severity": "HIGH",
+          "category": "API Security",
+          "description": "Potential hardcoded API key in .\\automation\\security\\scanners\\dast_scanner.py",
+          "location": ".\\automation\\security\\scanners\\dast_scanner.py",
+          "remediation": "Use environment variables for API keys",
+          "cve_references": []
+        },
+        {
+          "id": "API001",
+          "title": "Potential Hardcoded API Key",
+          "severity": "HIGH",
+          "category": "API Security",
+          "description": "Potential hardcoded API key in .\\backend\\forge_orchestrator\\auth\\middleware.py",
+          "location": ".\\backend\\forge_orchestrator\\auth\\middleware.py",
+          "remediation": "Use environment variables for API keys",
+          "cve_references": []
+        },
+        {
+          "id": "API001",
+          "title": "Potential Hardcoded API Key",
+          "severity": "HIGH",
+          "category": "API Security",
+          "description": "Potential hardcoded API key in .\\backend\\forge_orchestrator\\forge_orchestrator\\llm.py",
+          "location": ".\\backend\\forge_orchestrator\\forge_orchestrator\\llm.py",
+          "remediation": "Use environment variables for API keys",
+          "cve_references": []
+        },
+        {
+          "id": "API001",
+          "title": "Potential Hardcoded API Key",
+          "severity": "HIGH",
+          "category": "API Security",
+          "description": "Potential hardcoded API key in .\\backend\\forge_orchestrator\\middleware\\rate_limiting.py",
+          "location": ".\\backend\\forge_orchestrator\\middleware\\rate_limiting.py",
+          "remediation": "Use environment variables for API keys",
+          "cve_references": []
+        }
+      ],
+      "execution_time": 42.45869064331055,
+      "details": {}
+    },
+    {
+      "test_name": "Authentication Security Testing",
+      "status": "COMPLETED",
+      "findings": [
+        {
+          "id": "AUTH003",
+          "title": "Missing HttpOnly Cookie Flag",
+          "severity": "MEDIUM",
+          "category": "Authentication",
+          "description": "HttpOnly flag missing in backend/forge_orchestrator/middleware/rate_limiting.py",
+          "location": "backend/forge_orchestrator/middleware/rate_limiting.py",
+          "remediation": "Set HttpOnly flag on authentication cookies",
+          "cve_references": []
+        },
+        {
+          "id": "AUTH003",
+          "title": "Missing HttpOnly Cookie Flag",
+          "severity": "MEDIUM",
+          "category": "Authentication",
+          "description": "HttpOnly flag missing in backend/forge_orchestrator/middleware/__init__.py",
+          "location": "backend/forge_orchestrator/middleware/__init__.py",
+          "remediation": "Set HttpOnly flag on authentication cookies",
+          "cve_references": []
+        }
+      ],
+      "execution_time": 0.00047850608825683594,
+      "details": {}
+    },
+    {
+      "test_name": "Infrastructure Security Testing",
+      "status": "COMPLETED",
+      "findings": [
+        {
+          "id": "INFRA003",
+          "title": "Missing Security Context",
+          "severity": "MEDIUM",
+          "category": "Infrastructure",
+          "description": "No securityContext defined in infrastructure/k8s\\base\\configmap.yaml",
+          "location": "infrastructure/k8s\\base\\configmap.yaml",
+          "remediation": "Add securityContext to pod specifications",
+          "cve_references": []
+        },
+        {
+          "id": "INFRA004",
+          "title": "Missing Resource Limits",
+          "severity": "MEDIUM",
+          "category": "Infrastructure",
+          "description": "No resource limits defined in infrastructure/k8s\\base\\configmap.yaml",
+          "location": "infrastructure/k8s\\base\\configmap.yaml",
+          "remediation": "Add CPU and memory limits to prevent resource exhaustion",
+          "cve_references": []
+        },
+        {
+          "id": "INFRA003",
+          "title": "Missing Security Context",
+          "severity": "MEDIUM",
+          "category": "Infrastructure",
+          "description": "No securityContext defined in infrastructure/k8s\\base\\ingress.yaml",
+          "location": "infrastructure/k8s\\base\\ingress.yaml",
+          "remediation": "Add securityContext to pod specifications",
+          "cve_references": []
+        },
+        {
+          "id": "INFRA004",
+          "title": "Missing Resource Limits",
+          "severity": "MEDIUM",
+          "category": "Infrastructure",
+          "description": "No resource limits defined in infrastructure/k8s\\base\\ingress.yaml",
+          "location": "infrastructure/k8s\\base\\ingress.yaml",
+          "remediation": "Add CPU and memory limits to prevent resource exhaustion",
+          "cve_references": []
+        },
+        {
+          "id": "INFRA003",
+          "title": "Missing Security Context",
+          "severity": "MEDIUM",
+          "category": "Infrastructure",
+          "description": "No securityContext defined in infrastructure/k8s\\base\\kustomization.yaml",
+          "location": "infrastructure/k8s\\base\\kustomization.yaml",
+          "remediation": "Add securityContext to pod specifications",
+          "cve_references": []
+        },
+        {
+          "id": "INFRA003",
+          "title": "Missing Security Context",
+          "severity": "MEDIUM",
+          "category": "Infrastructure",
+          "description": "No securityContext defined in infrastructure/k8s\\base\\namespace.yaml",
+          "location": "infrastructure/k8s\\base\\namespace.yaml",
+          "remediation": "Add securityContext to pod specifications",
+          "cve_references": []
+        },
+        {
+          "id": "INFRA004",
+          "title": "Missing Resource Limits",
+          "severity": "MEDIUM",
+          "category": "Infrastructure",
+          "description": "No resource limits defined in infrastructure/k8s\\base\\namespace.yaml",
+          "location": "infrastructure/k8s\\base\\namespace.yaml",
+          "remediation": "Add CPU and memory limits to prevent resource exhaustion",
+          "cve_references": []
+        },
+        {
+          "id": "INFRA003",
+          "title": "Missing Security Context",
+          "severity": "MEDIUM",
+          "category": "Infrastructure",
+          "description": "No securityContext defined in infrastructure/k8s\\base\\secrets.yaml",
+          "location": "infrastructure/k8s\\base\\secrets.yaml",
+          "remediation": "Add securityContext to pod specifications",
+          "cve_references": []
+        },
+        {
+          "id": "INFRA004",
+          "title": "Missing Resource Limits",
+          "severity": "MEDIUM",
+          "category": "Infrastructure",
+          "description": "No resource limits defined in infrastructure/k8s\\base\\secrets.yaml",
+          "location": "infrastructure/k8s\\base\\secrets.yaml",
+          "remediation": "Add CPU and memory limits to prevent resource exhaustion",
+          "cve_references": []
+        },
+        {
+          "id": "INFRA003",
+          "title": "Missing Security Context",
+          "severity": "MEDIUM",
+          "category": "Infrastructure",
+          "description": "No securityContext defined in infrastructure/k8s\\base\\service.yaml",
+          "location": "infrastructure/k8s\\base\\service.yaml",
+          "remediation": "Add securityContext to pod specifications",
+          "cve_references": []
+        },
+        {
+          "id": "INFRA004",
+          "title": "Missing Resource Limits",
+          "severity": "MEDIUM",
+          "category": "Infrastructure",
+          "description": "No resource limits defined in infrastructure/k8s\\base\\service.yaml",
+          "location": "infrastructure/k8s\\base\\service.yaml",
+          "remediation": "Add CPU and memory limits to prevent resource exhaustion",
+          "cve_references": []
+        },
+        {
+          "id": "INFRA005",
+          "title": "Missing Network Policies",
+          "severity": "MEDIUM",
+          "category": "Infrastructure",
+          "description": "No Kubernetes network policies detected",
+          "location": "infrastructure/k8s/",
+          "remediation": "Implement network policies to control pod-to-pod communication",
+          "cve_references": []
+        }
+      ],
+      "execution_time": 0.0005071163177490234,
+      "details": {}
+    },
+    {
+      "test_name": "Data Security Testing",
+      "status": "COMPLETED",
+      "findings": [
+        {
+          "id": "DATA003",
+          "title": "Missing Backup Security Configuration",
+          "severity": "LOW",
+          "category": "Data Security",
+          "description": "No backup security configuration detected",
+          "location": "Backup system",
+          "remediation": "Implement secure backup procedures with encryption",
+          "cve_references": []
+        }
+      ],
+      "execution_time": 0.0002505779266357422,
+      "details": {}
+    },
+    {
+      "test_name": "AI Agent Security Testing",
+      "status": "COMPLETED",
+      "findings": [
+        {
+          "id": "AGENT001",
+          "title": "Missing Agent Authentication",
+          "severity": "MEDIUM",
+          "category": "AI Agent Security",
+          "description": "No authentication detected in connectors/agents\\performance_validation.py",
+          "location": "connectors/agents\\performance_validation.py",
+          "remediation": "Implement authentication for agent communications",
+          "cve_references": []
+        },
+        {
+          "id": "AGENT002",
+          "title": "Limited MCP Input Validation",
+          "severity": "MEDIUM",
+          "category": "AI Agent Security",
+          "description": "Limited input validation in MCP implementation connectors/mcp_core\\client.py",
+          "location": "connectors/mcp_core\\client.py",
+          "remediation": "Implement comprehensive input validation for MCP messages",
+          "cve_references": []
+        },
+        {
+          "id": "AGENT002",
+          "title": "Limited MCP Input Validation",
+          "severity": "MEDIUM",
+          "category": "AI Agent Security",
+          "description": "Limited input validation in MCP implementation connectors/mcp_core\\messages.py",
+          "location": "connectors/mcp_core\\messages.py",
+          "remediation": "Implement comprehensive input validation for MCP messages",
+          "cve_references": []
+        },
+        {
+          "id": "AGENT002",
+          "title": "Limited MCP Input Validation",
+          "severity": "MEDIUM",
+          "category": "AI Agent Security",
+          "description": "Limited input validation in MCP implementation connectors/mcp_core\\protocol.py",
+          "location": "connectors/mcp_core\\protocol.py",
+          "remediation": "Implement comprehensive input validation for MCP messages",
+          "cve_references": []
+        },
+        {
+          "id": "AGENT002",
+          "title": "Limited MCP Input Validation",
+          "severity": "MEDIUM",
+          "category": "AI Agent Security",
+          "description": "Limited input validation in MCP implementation connectors/mcp_core\\server.py",
+          "location": "connectors/mcp_core\\server.py",
+          "remediation": "Implement comprehensive input validation for MCP messages",
+          "cve_references": []
+        }
+      ],
+      "execution_time": 0.0018908977508544922,
+      "details": {}
+    },
+    {
+      "test_name": "Configuration Security Testing",
+      "status": "COMPLETED",
+      "findings": [],
+      "execution_time": 0.0001556873321533203,
+      "details": {}
+    },
+    {
+      "test_name": "Container Security Testing",
+      "status": "COMPLETED",
+      "findings": [],
+      "execution_time": 7.939338684082031e-05,
+      "details": {}
+    }
+  ],
+  "findings": [
+    {
+      "id": "AC001",
+      "title": "Missing Authorization Decorators",
+      "severity": "MEDIUM",
+      "category": "Access Control",
+      "description": "Authentication file backend/forge_orchestrator/auth/middleware.py may be missing proper authorization decorators",
+      "location": "backend/forge_orchestrator/auth/middleware.py",
+      "remediation": "Implement @require_auth decorators on all protected endpoints",
+      "cve_references": []
+    },
+    {
+      "id": "AC002",
+      "title": "Potential Authentication Bypass",
+      "severity": "HIGH",
+      "category": "Access Control",
+      "description": "Potential authentication bypass found in backend/forge_orchestrator/auth/middleware.py",
+      "location": "backend/forge_orchestrator/auth/middleware.py",
+      "remediation": "Remove authentication bypass mechanisms in production",
+      "cve_references": []
+    },
+    {
+      "id": "AC001",
+      "title": "Missing Authorization Decorators",
+      "severity": "MEDIUM",
+      "category": "Access Control",
+      "description": "Authentication file backend/forge_orchestrator/auth/routes.py may be missing proper authorization decorators",
+      "location": "backend/forge_orchestrator/auth/routes.py",
+      "remediation": "Implement @require_auth decorators on all protected endpoints",
+      "cve_references": []
+    },
+    {
+      "id": "AC001",
+      "title": "Missing Authorization Decorators",
+      "severity": "MEDIUM",
+      "category": "Access Control",
+      "description": "Authentication file ui/src/lib/auth.ts may be missing proper authorization decorators",
+      "location": "ui/src/lib/auth.ts",
+      "remediation": "Implement @require_auth decorators on all protected endpoints",
+      "cve_references": []
+    },
+    {
+      "id": "INJ001",
+      "title": "Potential SQL Injection",
+      "severity": "HIGH",
+      "category": "Injection",
+      "description": "Potential SQL injection vulnerability using f-strings in .\\comprehensive_integration_test.py",
+      "location": ".\\comprehensive_integration_test.py",
+      "remediation": "Use parameterized queries or ORM methods",
+      "cve_references": []
+    },
+    {
+      "id": "INJ001",
+      "title": "Potential SQL Injection",
+      "severity": "HIGH",
+      "category": "Injection",
+      "description": "Potential SQL injection vulnerability using f-strings in .\\security_penetration_test.py",
+      "location": ".\\security_penetration_test.py",
+      "remediation": "Use parameterized queries or ORM methods",
+      "cve_references": []
+    },
+    {
+      "id": "INJ001",
+      "title": "Potential SQL Injection",
+      "severity": "HIGH",
+      "category": "Injection",
+      "description": "Potential SQL injection vulnerability using f-strings in .\\automation\\tests\\test_review_engine.py",
+      "location": ".\\automation\\tests\\test_review_engine.py",
+      "remediation": "Use parameterized queries or ORM methods",
+      "cve_references": []
+    },
+    {
+      "id": "INJ001",
+      "title": "Potential SQL Injection",
+      "severity": "HIGH",
+      "category": "Injection",
+      "description": "Potential SQL injection vulnerability using f-strings in .\\automation\\tests\\validation_suite.py",
+      "location": ".\\automation\\tests\\validation_suite.py",
+      "remediation": "Use parameterized queries or ORM methods",
+      "cve_references": []
+    },
+    {
+      "id": "INJ001",
+      "title": "Potential SQL Injection",
+      "severity": "HIGH",
+      "category": "Injection",
+      "description": "Potential SQL injection vulnerability using f-strings in .\\backend\\forge_orchestrator\\state\\persistence\\postgres_store.py",
+      "location": ".\\backend\\forge_orchestrator\\state\\persistence\\postgres_store.py",
+      "remediation": "Use parameterized queries or ORM methods",
+      "cve_references": []
+    },
+    {
+      "id": "INJ001",
+      "title": "Potential SQL Injection",
+      "severity": "HIGH",
+      "category": "Injection",
+      "description": "Potential SQL injection vulnerability using f-strings in .\\backend\\forge_orchestrator\\tests\\test_monitoring_performance.py",
+      "location": ".\\backend\\forge_orchestrator\\tests\\test_monitoring_performance.py",
+      "remediation": "Use parameterized queries or ORM methods",
+      "cve_references": []
+    },
+    {
+      "id": "INJ002",
+      "title": "Potential SQL Injection via format()",
+      "severity": "HIGH",
+      "category": "Injection",
+      "description": "Potential SQL injection using .format() in .\\backend\\quality_assurance\\security\\security_rules.py",
+      "location": ".\\backend\\quality_assurance\\security\\security_rules.py",
+      "remediation": "Use parameterized queries or ORM methods",
+      "cve_references": []
+    },
+    {
+      "id": "INJ001",
+      "title": "Potential SQL Injection",
+      "severity": "HIGH",
+      "category": "Injection",
+      "description": "Potential SQL injection vulnerability using f-strings in .\\tests\\data_management\\management\\data_provisioner.py",
+      "location": ".\\tests\\data_management\\management\\data_provisioner.py",
+      "remediation": "Use parameterized queries or ORM methods",
+      "cve_references": []
+    },
+    {
+      "id": "VC001",
+      "title": "Dependency Security Scan Needed",
+      "severity": "INFO",
+      "category": "Vulnerable Components",
+      "description": "Dependencies in backend/forge_orchestrator/requirements.txt should be scanned for vulnerabilities",
+      "location": "backend/forge_orchestrator/requirements.txt",
+      "remediation": "Run 'pip-audit' or 'npm audit' to check for vulnerable dependencies",
+      "cve_references": []
+    },
+    {
+      "id": "SSRF001",
+      "title": "Potential SSRF Vulnerability",
+      "severity": "MEDIUM",
+      "category": "SSRF",
+      "description": "Potential SSRF in .\\security_penetration_test.py - user-controlled URLs",
+      "location": ".\\security_penetration_test.py",
+      "remediation": "Validate and whitelist URLs before making external requests",
+      "cve_references": []
+    },
+    {
+      "id": "SSRF001",
+      "title": "Potential SSRF Vulnerability",
+      "severity": "MEDIUM",
+      "category": "SSRF",
+      "description": "Potential SSRF in .\\automation\\documentation\\example_generator.py - user-controlled URLs",
+      "location": ".\\automation\\documentation\\example_generator.py",
+      "remediation": "Validate and whitelist URLs before making external requests",
+      "cve_references": []
+    },
+    {
+      "id": "SSRF001",
+      "title": "Potential SSRF Vulnerability",
+      "severity": "MEDIUM",
+      "category": "SSRF",
+      "description": "Potential SSRF in .\\automation\\documentation\\test_documentation_system.py - user-controlled URLs",
+      "location": ".\\automation\\documentation\\test_documentation_system.py",
+      "remediation": "Validate and whitelist URLs before making external requests",
+      "cve_references": []
+    },
+    {
+      "id": "SSRF001",
+      "title": "Potential SSRF Vulnerability",
+      "severity": "MEDIUM",
+      "category": "SSRF",
+      "description": "Potential SSRF in .\\automation\\documentation\\generators\\code_example_generator.py - user-controlled URLs",
+      "location": ".\\automation\\documentation\\generators\\code_example_generator.py",
+      "remediation": "Validate and whitelist URLs before making external requests",
+      "cve_references": []
+    },
+    {
+      "id": "SSRF001",
+      "title": "Potential SSRF Vulnerability",
+      "severity": "MEDIUM",
+      "category": "SSRF",
+      "description": "Potential SSRF in .\\automation\\security\\scanners\\dast_scanner.py - user-controlled URLs",
+      "location": ".\\automation\\security\\scanners\\dast_scanner.py",
+      "remediation": "Validate and whitelist URLs before making external requests",
+      "cve_references": []
+    },
+    {
+      "id": "SSRF001",
+      "title": "Potential SSRF Vulnerability",
+      "severity": "MEDIUM",
+      "category": "SSRF",
+      "description": "Potential SSRF in .\\infrastructure\\monitoring\\stack\\custom-metrics\\nova-forge-metrics.py - user-controlled URLs",
+      "location": ".\\infrastructure\\monitoring\\stack\\custom-metrics\\nova-forge-metrics.py",
+      "remediation": "Validate and whitelist URLs before making external requests",
+      "cve_references": []
+    },
+    {
+      "id": "SSRF001",
+      "title": "Potential SSRF Vulnerability",
+      "severity": "MEDIUM",
+      "category": "SSRF",
+      "description": "Potential SSRF in .\\scripts\\run_performance_tests.py - user-controlled URLs",
+      "location": ".\\scripts\\run_performance_tests.py",
+      "remediation": "Validate and whitelist URLs before making external requests",
+      "cve_references": []
+    },
+    {
+      "id": "SSRF001",
+      "title": "Potential SSRF Vulnerability",
+      "severity": "MEDIUM",
+      "category": "SSRF",
+      "description": "Potential SSRF in .\\security\\hardening\\network\\api_security_headers.py - user-controlled URLs",
+      "location": ".\\security\\hardening\\network\\api_security_headers.py",
+      "remediation": "Validate and whitelist URLs before making external requests",
+      "cve_references": []
+    },
+    {
+      "id": "SSRF001",
+      "title": "Potential SSRF Vulnerability",
+      "severity": "MEDIUM",
+      "category": "SSRF",
+      "description": "Potential SSRF in .\\security\\scanning\\semgrep_integration.py - user-controlled URLs",
+      "location": ".\\security\\scanning\\semgrep_integration.py",
+      "remediation": "Validate and whitelist URLs before making external requests",
+      "cve_references": []
+    },
+    {
+      "id": "API001",
+      "title": "Potential Hardcoded API Key",
+      "severity": "HIGH",
+      "category": "API Security",
+      "description": "Potential hardcoded API key in .\\automation\\integration\\scenarios\\failure_scenarios.py",
+      "location": ".\\automation\\integration\\scenarios\\failure_scenarios.py",
+      "remediation": "Use environment variables for API keys",
+      "cve_references": []
+    },
+    {
+      "id": "API001",
+      "title": "Potential Hardcoded API Key",
+      "severity": "HIGH",
+      "category": "API Security",
+      "description": "Potential hardcoded API key in .\\automation\\security\\scanners\\dast_scanner.py",
+      "location": ".\\automation\\security\\scanners\\dast_scanner.py",
+      "remediation": "Use environment variables for API keys",
+      "cve_references": []
+    },
+    {
+      "id": "API001",
+      "title": "Potential Hardcoded API Key",
+      "severity": "HIGH",
+      "category": "API Security",
+      "description": "Potential hardcoded API key in .\\backend\\forge_orchestrator\\auth\\middleware.py",
+      "location": ".\\backend\\forge_orchestrator\\auth\\middleware.py",
+      "remediation": "Use environment variables for API keys",
+      "cve_references": []
+    },
+    {
+      "id": "API001",
+      "title": "Potential Hardcoded API Key",
+      "severity": "HIGH",
+      "category": "API Security",
+      "description": "Potential hardcoded API key in .\\backend\\forge_orchestrator\\forge_orchestrator\\llm.py",
+      "location": ".\\backend\\forge_orchestrator\\forge_orchestrator\\llm.py",
+      "remediation": "Use environment variables for API keys",
+      "cve_references": []
+    },
+    {
+      "id": "API001",
+      "title": "Potential Hardcoded API Key",
+      "severity": "HIGH",
+      "category": "API Security",
+      "description": "Potential hardcoded API key in .\\backend\\forge_orchestrator\\middleware\\rate_limiting.py",
+      "location": ".\\backend\\forge_orchestrator\\middleware\\rate_limiting.py",
+      "remediation": "Use environment variables for API keys",
+      "cve_references": []
+    },
+    {
+      "id": "AUTH003",
+      "title": "Missing HttpOnly Cookie Flag",
+      "severity": "MEDIUM",
+      "category": "Authentication",
+      "description": "HttpOnly flag missing in backend/forge_orchestrator/middleware/rate_limiting.py",
+      "location": "backend/forge_orchestrator/middleware/rate_limiting.py",
+      "remediation": "Set HttpOnly flag on authentication cookies",
+      "cve_references": []
+    },
+    {
+      "id": "AUTH003",
+      "title": "Missing HttpOnly Cookie Flag",
+      "severity": "MEDIUM",
+      "category": "Authentication",
+      "description": "HttpOnly flag missing in backend/forge_orchestrator/middleware/__init__.py",
+      "location": "backend/forge_orchestrator/middleware/__init__.py",
+      "remediation": "Set HttpOnly flag on authentication cookies",
+      "cve_references": []
+    },
+    {
+      "id": "INFRA003",
+      "title": "Missing Security Context",
+      "severity": "MEDIUM",
+      "category": "Infrastructure",
+      "description": "No securityContext defined in infrastructure/k8s\\base\\configmap.yaml",
+      "location": "infrastructure/k8s\\base\\configmap.yaml",
+      "remediation": "Add securityContext to pod specifications",
+      "cve_references": []
+    },
+    {
+      "id": "INFRA004",
+      "title": "Missing Resource Limits",
+      "severity": "MEDIUM",
+      "category": "Infrastructure",
+      "description": "No resource limits defined in infrastructure/k8s\\base\\configmap.yaml",
+      "location": "infrastructure/k8s\\base\\configmap.yaml",
+      "remediation": "Add CPU and memory limits to prevent resource exhaustion",
+      "cve_references": []
+    },
+    {
+      "id": "INFRA003",
+      "title": "Missing Security Context",
+      "severity": "MEDIUM",
+      "category": "Infrastructure",
+      "description": "No securityContext defined in infrastructure/k8s\\base\\ingress.yaml",
+      "location": "infrastructure/k8s\\base\\ingress.yaml",
+      "remediation": "Add securityContext to pod specifications",
+      "cve_references": []
+    },
+    {
+      "id": "INFRA004",
+      "title": "Missing Resource Limits",
+      "severity": "MEDIUM",
+      "category": "Infrastructure",
+      "description": "No resource limits defined in infrastructure/k8s\\base\\ingress.yaml",
+      "location": "infrastructure/k8s\\base\\ingress.yaml",
+      "remediation": "Add CPU and memory limits to prevent resource exhaustion",
+      "cve_references": []
+    },
+    {
+      "id": "INFRA003",
+      "title": "Missing Security Context",
+      "severity": "MEDIUM",
+      "category": "Infrastructure",
+      "description": "No securityContext defined in infrastructure/k8s\\base\\kustomization.yaml",
+      "location": "infrastructure/k8s\\base\\kustomization.yaml",
+      "remediation": "Add securityContext to pod specifications",
+      "cve_references": []
+    },
+    {
+      "id": "INFRA003",
+      "title": "Missing Security Context",
+      "severity": "MEDIUM",
+      "category": "Infrastructure",
+      "description": "No securityContext defined in infrastructure/k8s\\base\\namespace.yaml",
+      "location": "infrastructure/k8s\\base\\namespace.yaml",
+      "remediation": "Add securityContext to pod specifications",
+      "cve_references": []
+    },
+    {
+      "id": "INFRA004",
+      "title": "Missing Resource Limits",
+      "severity": "MEDIUM",
+      "category": "Infrastructure",
+      "description": "No resource limits defined in infrastructure/k8s\\base\\namespace.yaml",
+      "location": "infrastructure/k8s\\base\\namespace.yaml",
+      "remediation": "Add CPU and memory limits to prevent resource exhaustion",
+      "cve_references": []
+    },
+    {
+      "id": "INFRA003",
+      "title": "Missing Security Context",
+      "severity": "MEDIUM",
+      "category": "Infrastructure",
+      "description": "No securityContext defined in infrastructure/k8s\\base\\secrets.yaml",
+      "location": "infrastructure/k8s\\base\\secrets.yaml",
+      "remediation": "Add securityContext to pod specifications",
+      "cve_references": []
+    },
+    {
+      "id": "INFRA004",
+      "title": "Missing Resource Limits",
+      "severity": "MEDIUM",
+      "category": "Infrastructure",
+      "description": "No resource limits defined in infrastructure/k8s\\base\\secrets.yaml",
+      "location": "infrastructure/k8s\\base\\secrets.yaml",
+      "remediation": "Add CPU and memory limits to prevent resource exhaustion",
+      "cve_references": []
+    },
+    {
+      "id": "INFRA003",
+      "title": "Missing Security Context",
+      "severity": "MEDIUM",
+      "category": "Infrastructure",
+      "description": "No securityContext defined in infrastructure/k8s\\base\\service.yaml",
+      "location": "infrastructure/k8s\\base\\service.yaml",
+      "remediation": "Add securityContext to pod specifications",
+      "cve_references": []
+    },
+    {
+      "id": "INFRA004",
+      "title": "Missing Resource Limits",
+      "severity": "MEDIUM",
+      "category": "Infrastructure",
+      "description": "No resource limits defined in infrastructure/k8s\\base\\service.yaml",
+      "location": "infrastructure/k8s\\base\\service.yaml",
+      "remediation": "Add CPU and memory limits to prevent resource exhaustion",
+      "cve_references": []
+    },
+    {
+      "id": "INFRA005",
+      "title": "Missing Network Policies",
+      "severity": "MEDIUM",
+      "category": "Infrastructure",
+      "description": "No Kubernetes network policies detected",
+      "location": "infrastructure/k8s/",
+      "remediation": "Implement network policies to control pod-to-pod communication",
+      "cve_references": []
+    },
+    {
+      "id": "DATA003",
+      "title": "Missing Backup Security Configuration",
+      "severity": "LOW",
+      "category": "Data Security",
+      "description": "No backup security configuration detected",
+      "location": "Backup system",
+      "remediation": "Implement secure backup procedures with encryption",
+      "cve_references": []
+    },
+    {
+      "id": "AGENT001",
+      "title": "Missing Agent Authentication",
+      "severity": "MEDIUM",
+      "category": "AI Agent Security",
+      "description": "No authentication detected in connectors/agents\\performance_validation.py",
+      "location": "connectors/agents\\performance_validation.py",
+      "remediation": "Implement authentication for agent communications",
+      "cve_references": []
+    },
+    {
+      "id": "AGENT002",
+      "title": "Limited MCP Input Validation",
+      "severity": "MEDIUM",
+      "category": "AI Agent Security",
+      "description": "Limited input validation in MCP implementation connectors/mcp_core\\client.py",
+      "location": "connectors/mcp_core\\client.py",
+      "remediation": "Implement comprehensive input validation for MCP messages",
+      "cve_references": []
+    },
+    {
+      "id": "AGENT002",
+      "title": "Limited MCP Input Validation",
+      "severity": "MEDIUM",
+      "category": "AI Agent Security",
+      "description": "Limited input validation in MCP implementation connectors/mcp_core\\messages.py",
+      "location": "connectors/mcp_core\\messages.py",
+      "remediation": "Implement comprehensive input validation for MCP messages",
+      "cve_references": []
+    },
+    {
+      "id": "AGENT002",
+      "title": "Limited MCP Input Validation",
+      "severity": "MEDIUM",
+      "category": "AI Agent Security",
+      "description": "Limited input validation in MCP implementation connectors/mcp_core\\protocol.py",
+      "location": "connectors/mcp_core\\protocol.py",
+      "remediation": "Implement comprehensive input validation for MCP messages",
+      "cve_references": []
+    },
+    {
+      "id": "AGENT002",
+      "title": "Limited MCP Input Validation",
+      "severity": "MEDIUM",
+      "category": "AI Agent Security",
+      "description": "Limited input validation in MCP implementation connectors/mcp_core\\server.py",
+      "location": "connectors/mcp_core\\server.py",
+      "remediation": "Implement comprehensive input validation for MCP messages",
+      "cve_references": []
+    }
+  ],
+  "recommendations": [
+    {
+      "category": "Access Control",
+      "priority": "HIGH",
+      "finding_count": 1,
+      "recommendation": "Address 1 critical/high severity access control issues immediately",
+      "estimated_effort": "1-2 weeks"
+    },
+    {
+      "category": "Injection",
+      "priority": "HIGH",
+      "finding_count": 8,
+      "recommendation": "Address 8 critical/high severity injection issues immediately",
+      "estimated_effort": "2-4 weeks"
+    },
+    {
+      "category": "API Security",
+      "priority": "HIGH",
+      "finding_count": 5,
+      "recommendation": "Address 5 critical/high severity api security issues immediately",
+      "estimated_effort": "2-4 weeks"
+    }
+  ],
+  "executive_summary": "Nova Forge Security Assessment - Executive Summary\n\nOverall Security Rating: F (0/100)\n\nThe comprehensive security penetration testing of Nova Forge has been completed.\nThe assessment covered OWASP Top 10 vulnerabilities, API security, authentication\nmechanisms, infrastructure security, data protection, and AI agent-specific security.\n\nKey Findings:\n- Total Issues Identified: 47\n- Critical Issues: 0\n- High Priority Issues: 14\n- Medium Priority Issues: 31\n\nRisk Level Assessment:\n\ud83d\udfe1 MEDIUM RISK - Multiple high-priority issues need addressing\n\nNova Forge demonstrates a solid security foundation with comprehensive authentication\nsystems, proper environment variable usage, and well-structured security frameworks.\nThe platform shows strong security awareness with existing security scanning capabilities\nand proper architectural patterns.\n\nRecommended Actions:\n1. Address any critical and high-priority findings immediately\n2. Implement recommended security enhancements\n3. Establish regular security testing and monitoring\n4. Continue security best practices in development",
+  "next_steps": [
+    "\ud83d\udd34 IMMEDIATE: Address all critical and high-priority security findings",
+    "\ud83d\udccb Create remediation plan with timeline and responsible parties",
+    "\ud83d\udd0d Re-test after fixes to verify remediation",
+    "\ud83d\udcca Implement continuous security monitoring and alerting",
+    "\ud83d\udee1\ufe0f Establish regular penetration testing schedule (quarterly)",
+    "\ud83d\udcda Provide security training for development team",
+    "\ud83d\udd12 Implement security code review process",
+    "\ud83d\udccb Create incident response plan and procedures",
+    "\ud83d\udd0d Consider third-party security audit for production deployment"
+  ]
+}

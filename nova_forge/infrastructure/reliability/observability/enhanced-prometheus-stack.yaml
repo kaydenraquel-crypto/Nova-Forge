@@ -1,0 +1,1754 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nova-forge-observability
+  labels:
+    name: nova-forge-observability
+    component: observability
+    layer: infrastructure
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: enhanced-prometheus
+  namespace: nova-forge-observability
+  labels:
+    app: enhanced-prometheus
+    component: observability
+    layer: infrastructure
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: enhanced-prometheus
+  template:
+    metadata:
+      labels:
+        app: enhanced-prometheus
+        component: observability
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9090"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: enhanced-prometheus
+      securityContext:
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app
+                  operator: In
+                  values:
+                  - enhanced-prometheus
+              topologyKey: kubernetes.io/hostname
+      containers:
+      - name: prometheus
+        image: prom/prometheus:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 9090
+          name: http
+          protocol: TCP
+        env:
+        - name: PROMETHEUS_STORAGE_RETENTION
+          value: "30d"
+        - name: PROMETHEUS_STORAGE_RETENTION_SIZE
+          value: "100GB"
+        - name: PROMETHEUS_WEB_ENABLE_LIFECYCLE
+          value: "true"
+        - name: PROMETHEUS_WEB_ENABLE_ADMIN_API
+          value: "true"
+        - name: PROMETHEUS_ENABLE_FEATURE
+          value: "exemplar-storage,expand-external-labels,memory-snapshot-on-shutdown,promql-at-modifier,promql-negative-offset,remote-write-receiver,extra-scrape-metrics"
+        args:
+        - --config.file=/etc/prometheus/prometheus.yml
+        - --storage.tsdb.path=/prometheus/data
+        - --storage.tsdb.retention.time=30d
+        - --storage.tsdb.retention.size=100GB
+        - --storage.tsdb.wal-compression
+        - --storage.tsdb.allow-overlapping-blocks
+        - --web.console.libraries=/etc/prometheus/console_libraries
+        - --web.console.templates=/etc/prometheus/consoles
+        - --web.enable-lifecycle
+        - --web.enable-admin-api
+        - --web.enable-remote-shutdown
+        - --web.route-prefix=/
+        - --web.listen-address=0.0.0.0:9090
+        - --query.lookback-delta=5m
+        - --query.max-concurrency=20
+        - --query.max-samples=50000000
+        - --enable-feature=exemplar-storage,expand-external-labels,memory-snapshot-on-shutdown,promql-at-modifier,promql-negative-offset,remote-write-receiver,extra-scrape-metrics
+        resources:
+          requests:
+            memory: "4Gi"
+            cpu: "1000m"
+            ephemeral-storage: "2Gi"
+          limits:
+            memory: "8Gi"
+            cpu: "4000m"
+            ephemeral-storage: "20Gi"
+        livenessProbe:
+          httpGet:
+            path: /-/healthy
+            port: http
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /-/ready
+            port: http
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+        startupProbe:
+          httpGet:
+            path: /-/ready
+            port: http
+          initialDelaySeconds: 15
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 30
+        volumeMounts:
+        - name: prometheus-config
+          mountPath: /etc/prometheus
+          readOnly: true
+        - name: prometheus-data
+          mountPath: /prometheus/data
+        - name: prometheus-rules
+          mountPath: /etc/prometheus/rules
+          readOnly: true
+        - name: tmp-volume
+          mountPath: /tmp
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+      - name: prometheus-config-reloader
+        image: jimmidyson/configmap-reload:latest
+        imagePullPolicy: Always
+        env:
+        - name: WEBHOOK_URL
+          value: "http://localhost:9090/-/reload"
+        args:
+        - --volume-dir=/etc/prometheus
+        - --webhook-url=http://localhost:9090/-/reload
+        resources:
+          requests:
+            memory: "64Mi"
+            cpu: "50m"
+          limits:
+            memory: "128Mi"
+            cpu: "200m"
+        volumeMounts:
+        - name: prometheus-config
+          mountPath: /etc/prometheus
+          readOnly: true
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+      - name: thanos-sidecar
+        image: thanosio/thanos:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 10901
+          name: grpc
+          protocol: TCP
+        - containerPort: 10902
+          name: http
+          protocol: TCP
+        env:
+        - name: THANOS_OBJSTORE_CONFIG
+          valueFrom:
+            secretKeyRef:
+              name: thanos-objstore-secret
+              key: config.yaml
+        args:
+        - sidecar
+        - --tsdb.path=/prometheus/data
+        - --prometheus.url=http://localhost:9090
+        - --grpc-address=0.0.0.0:10901
+        - --http-address=0.0.0.0:10902
+        - --objstore.config=$(THANOS_OBJSTORE_CONFIG)
+        - --log.level=info
+        - --log.format=logfmt
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "250m"
+          limits:
+            memory: "1Gi"
+            cpu: "1000m"
+        volumeMounts:
+        - name: prometheus-data
+          mountPath: /prometheus/data
+        - name: tmp-volume
+          mountPath: /tmp
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+      volumes:
+      - name: prometheus-config
+        configMap:
+          name: enhanced-prometheus-config
+      - name: prometheus-data
+        persistentVolumeClaim:
+          claimName: prometheus-data-pvc
+      - name: prometheus-rules
+        configMap:
+          name: prometheus-rules-config
+      - name: tmp-volume
+        emptyDir:
+          sizeLimit: 1Gi
+      nodeSelector:
+        workload-type: observability
+        performance-tier: high
+      tolerations:
+      - key: "observability-workload"
+        operator: "Equal"
+        value: "true"
+        effect: "NoSchedule"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: enhanced-grafana
+  namespace: nova-forge-observability
+  labels:
+    app: enhanced-grafana
+    component: observability
+    layer: infrastructure
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: enhanced-grafana
+  template:
+    metadata:
+      labels:
+        app: enhanced-grafana
+        component: observability
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "3000"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: enhanced-grafana
+      securityContext:
+        runAsUser: 472
+        runAsGroup: 472
+        fsGroup: 472
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: grafana
+        image: grafana/grafana:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 3000
+          name: http
+          protocol: TCP
+        env:
+        - name: GF_SECURITY_ADMIN_USER
+          valueFrom:
+            secretKeyRef:
+              name: grafana-admin-secret
+              key: username
+        - name: GF_SECURITY_ADMIN_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: grafana-admin-secret
+              key: password
+        - name: GF_DATABASE_TYPE
+          value: "postgres"
+        - name: GF_DATABASE_HOST
+          valueFrom:
+            secretKeyRef:
+              name: grafana-db-secret
+              key: host
+        - name: GF_DATABASE_NAME
+          valueFrom:
+            secretKeyRef:
+              name: grafana-db-secret
+              key: database
+        - name: GF_DATABASE_USER
+          valueFrom:
+            secretKeyRef:
+              name: grafana-db-secret
+              key: username
+        - name: GF_DATABASE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: grafana-db-secret
+              key: password
+        - name: GF_DATABASE_SSL_MODE
+          value: "require"
+        - name: GF_SERVER_ROOT_URL
+          value: "https://grafana.nova-forge.io"
+        - name: GF_ANALYTICS_REPORTING_ENABLED
+          value: "false"
+        - name: GF_ANALYTICS_CHECK_FOR_UPDATES
+          value: "false"
+        - name: GF_INSTALL_PLUGINS
+          value: "grafana-piechart-panel,grafana-clock-panel,grafana-simple-json-datasource,redis-datasource,alexanderzobnin-zabbix-app,natel-discrete-panel,briangann-gauge-panel,jdbranham-diagram-panel,vonage-status-panel"
+        - name: GF_FEATURE_TOGGLES_ENABLE
+          value: "publicDashboards,scenes,correlations,datasourceQueryMultiStatus,traceToMetrics,newNavigation,cloudWatchDynamicLabels,disableSecretsCompatibility,logRequestsInstrumentedAsUnknown,sseGroupByDatasource,structuredLogging"
+        - name: GF_LOG_LEVEL
+          value: "info"
+        - name: GF_LOG_MODE
+          value: "console"
+        - name: GF_METRICS_ENABLED
+          value: "true"
+        - name: GF_METRICS_BASIC_AUTH_USERNAME
+          value: "grafana"
+        - name: GF_METRICS_BASIC_AUTH_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: grafana-metrics-secret
+              key: password
+        - name: GF_ALERTING_ENABLED
+          value: "true"
+        - name: GF_UNIFIED_ALERTING_ENABLED
+          value: "true"
+        - name: GF_ALERTING_EXECUTE_ALERTS
+          value: "true"
+        - name: GF_REMOTE_CACHE_TYPE
+          value: "redis"
+        - name: GF_REMOTE_CACHE_CONNSTR
+          valueFrom:
+            secretKeyRef:
+              name: grafana-redis-secret
+              key: connection-string
+        resources:
+          requests:
+            memory: "1Gi"
+            cpu: "500m"
+            ephemeral-storage: "1Gi"
+          limits:
+            memory: "4Gi"
+            cpu: "2000m"
+            ephemeral-storage: "10Gi"
+        livenessProbe:
+          httpGet:
+            path: /api/health
+            port: http
+          initialDelaySeconds: 60
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /api/health
+            port: http
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+        volumeMounts:
+        - name: grafana-data
+          mountPath: /var/lib/grafana
+        - name: grafana-config
+          mountPath: /etc/grafana
+          readOnly: true
+        - name: grafana-dashboards
+          mountPath: /var/lib/grafana/dashboards
+          readOnly: true
+        - name: grafana-provisioning
+          mountPath: /etc/grafana/provisioning
+          readOnly: true
+        - name: tmp-volume
+          mountPath: /tmp
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: false
+          capabilities:
+            drop:
+            - ALL
+      volumes:
+      - name: grafana-data
+        persistentVolumeClaim:
+          claimName: grafana-data-pvc
+      - name: grafana-config
+        configMap:
+          name: grafana-config
+      - name: grafana-dashboards
+        configMap:
+          name: grafana-dashboards-config
+      - name: grafana-provisioning
+        configMap:
+          name: grafana-provisioning-config
+      - name: tmp-volume
+        emptyDir:
+          sizeLimit: 1Gi
+      nodeSelector:
+        workload-type: observability
+      tolerations:
+      - key: "observability-workload"
+        operator: "Equal"
+        value: "true"
+        effect: "NoSchedule"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jaeger-distributed-tracing
+  namespace: nova-forge-observability
+  labels:
+    app: jaeger-distributed-tracing
+    component: observability
+    layer: infrastructure
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: jaeger-distributed-tracing
+  template:
+    metadata:
+      labels:
+        app: jaeger-distributed-tracing
+        component: observability
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "14269"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: jaeger-distributed-tracing
+      securityContext:
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: jaeger-all-in-one
+        image: jaegertracing/all-in-one:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 16686
+          name: http-query
+          protocol: TCP
+        - containerPort: 14268
+          name: http-collector
+          protocol: TCP
+        - containerPort: 14250
+          name: grpc-collector
+          protocol: TCP
+        - containerPort: 6831
+          name: udp-compact
+          protocol: UDP
+        - containerPort: 6832
+          name: udp-binary
+          protocol: UDP
+        - containerPort: 5778
+          name: config-rest
+          protocol: TCP
+        - containerPort: 14269
+          name: admin-http
+          protocol: TCP
+        env:
+        - name: COLLECTOR_ZIPKIN_HOST_PORT
+          value: ":9411"
+        - name: COLLECTOR_OTLP_ENABLED
+          value: "true"
+        - name: SPAN_STORAGE_TYPE
+          value: "elasticsearch"
+        - name: ES_SERVER_URLS
+          valueFrom:
+            secretKeyRef:
+              name: jaeger-elasticsearch-secret
+              key: server-urls
+        - name: ES_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: jaeger-elasticsearch-secret
+              key: username
+        - name: ES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: jaeger-elasticsearch-secret
+              key: password
+        - name: ES_TLS_ENABLED
+          value: "true"
+        - name: ES_TLS_SKIP_HOST_VERIFY
+          value: "false"
+        - name: JAEGER_AGENT_HOST
+          value: "localhost"
+        - name: JAEGER_AGENT_PORT
+          value: "6831"
+        - name: JAEGER_SAMPLER_TYPE
+          value: "probabilistic"
+        - name: JAEGER_SAMPLER_PARAM
+          value: "0.1"
+        - name: JAEGER_REPORTER_LOG_SPANS
+          value: "true"
+        - name: JAEGER_REPORTER_MAX_QUEUE_SIZE
+          value: "100000"
+        - name: JAEGER_REPORTER_FLUSH_INTERVAL
+          value: "1s"
+        - name: METRICS_BACKEND
+          value: "prometheus"
+        - name: LOG_LEVEL
+          value: "info"
+        args:
+        - --log-level=info
+        - --admin.http.host-port=0.0.0.0:14269
+        - --collector.zipkin.host-port=0.0.0.0:9411
+        - --collector.otlp.enabled=true
+        - --collector.otlp.grpc.host-port=0.0.0.0:4317
+        - --collector.otlp.http.host-port=0.0.0.0:4318
+        - --query.ui-config=/etc/jaeger/ui-config.json
+        - --prometheus.server-url=http://enhanced-prometheus-service:9090
+        resources:
+          requests:
+            memory: "1Gi"
+            cpu: "500m"
+            ephemeral-storage: "1Gi"
+          limits:
+            memory: "4Gi"
+            cpu: "2000m"
+            ephemeral-storage: "10Gi"
+        livenessProbe:
+          httpGet:
+            path: /
+            port: admin-http
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /
+            port: admin-http
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+        volumeMounts:
+        - name: jaeger-config
+          mountPath: /etc/jaeger
+          readOnly: true
+        - name: tmp-volume
+          mountPath: /tmp
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+      volumes:
+      - name: jaeger-config
+        configMap:
+          name: jaeger-config
+      - name: tmp-volume
+        emptyDir:
+          sizeLimit: 1Gi
+      nodeSelector:
+        workload-type: observability
+      tolerations:
+      - key: "observability-workload"
+        operator: "Equal"
+        value: "true"
+        effect: "NoSchedule"
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: node-exporter-enhanced
+  namespace: nova-forge-observability
+  labels:
+    app: node-exporter-enhanced
+    component: observability
+    layer: infrastructure
+spec:
+  selector:
+    matchLabels:
+      app: node-exporter-enhanced
+  template:
+    metadata:
+      labels:
+        app: node-exporter-enhanced
+        component: observability
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9100"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: node-exporter-enhanced
+      securityContext:
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      hostNetwork: true
+      hostPID: true
+      containers:
+      - name: node-exporter
+        image: prom/node-exporter:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 9100
+          name: http-metrics
+          protocol: TCP
+        env:
+        - name: NODE_EXPORTER_WEB_LISTEN_ADDRESS
+          value: ":9100"
+        - name: NODE_EXPORTER_WEB_TELEMETRY_PATH
+          value: "/metrics"
+        args:
+        - --path.procfs=/host/proc
+        - --path.sysfs=/host/sys
+        - --path.rootfs=/host/root
+        - --collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc|rootfs/var/lib/docker/containers|rootfs/var/lib/docker/overlay2|rootfs/run/docker/netns|rootfs/var/lib/docker/aufs)($$|/)
+        - --collector.processes
+        - --collector.systemd
+        - --collector.tcpstat
+        - --collector.buddyinfo
+        - --collector.drbd
+        - --collector.interrupts
+        - --collector.ksmd
+        - --collector.logind
+        - --collector.meminfo_numa
+        - --collector.mountstats
+        - --collector.ntp
+        - --collector.perf
+        - --collector.processes
+        - --collector.supervisord
+        - --collector.systemd
+        - --collector.tcpstat
+        - --collector.wifi
+        - --collector.zfs
+        - --web.listen-address=:9100
+        - --web.telemetry-path=/metrics
+        - --log.level=info
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "100m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+        livenessProbe:
+          httpGet:
+            path: /metrics
+            port: http-metrics
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /metrics
+            port: http-metrics
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+        volumeMounts:
+        - name: proc
+          mountPath: /host/proc
+          readOnly: true
+        - name: sys
+          mountPath: /host/sys
+          readOnly: true
+        - name: root
+          mountPath: /host/root
+          readOnly: true
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+      volumes:
+      - name: proc
+        hostPath:
+          path: /proc
+      - name: sys
+        hostPath:
+          path: /sys
+      - name: root
+        hostPath:
+          path: /
+      tolerations:
+      - effect: NoSchedule
+        operator: Exists
+      - effect: NoExecute
+        operator: Exists
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: enhanced-prometheus-service
+  namespace: nova-forge-observability
+  labels:
+    app: enhanced-prometheus
+    component: observability
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "9090"
+spec:
+  selector:
+    app: enhanced-prometheus
+  ports:
+  - name: http
+    port: 9090
+    targetPort: 9090
+    protocol: TCP
+  - name: grpc
+    port: 10901
+    targetPort: 10901
+    protocol: TCP
+  - name: thanos-http
+    port: 10902
+    targetPort: 10902
+    protocol: TCP
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: enhanced-grafana-service
+  namespace: nova-forge-observability
+  labels:
+    app: enhanced-grafana
+    component: observability
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "3000"
+spec:
+  selector:
+    app: enhanced-grafana
+  ports:
+  - name: http
+    port: 3000
+    targetPort: 3000
+    protocol: TCP
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: jaeger-service
+  namespace: nova-forge-observability
+  labels:
+    app: jaeger-distributed-tracing
+    component: observability
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "14269"
+spec:
+  selector:
+    app: jaeger-distributed-tracing
+  ports:
+  - name: http-query
+    port: 16686
+    targetPort: 16686
+    protocol: TCP
+  - name: http-collector
+    port: 14268
+    targetPort: 14268
+    protocol: TCP
+  - name: grpc-collector
+    port: 14250
+    targetPort: 14250
+    protocol: TCP
+  - name: config-rest
+    port: 5778
+    targetPort: 5778
+    protocol: TCP
+  - name: admin-http
+    port: 14269
+    targetPort: 14269
+    protocol: TCP
+  - name: zipkin
+    port: 9411
+    targetPort: 9411
+    protocol: TCP
+  - name: otlp-grpc
+    port: 4317
+    targetPort: 4317
+    protocol: TCP
+  - name: otlp-http
+    port: 4318
+    targetPort: 4318
+    protocol: TCP
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: jaeger-agent-service
+  namespace: nova-forge-observability
+  labels:
+    app: jaeger-distributed-tracing
+    component: observability
+spec:
+  selector:
+    app: jaeger-distributed-tracing
+  ports:
+  - name: udp-compact
+    port: 6831
+    targetPort: 6831
+    protocol: UDP
+  - name: udp-binary
+    port: 6832
+    targetPort: 6832
+    protocol: UDP
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: node-exporter-service
+  namespace: nova-forge-observability
+  labels:
+    app: node-exporter-enhanced
+    component: observability
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "9100"
+spec:
+  selector:
+    app: node-exporter-enhanced
+  ports:
+  - name: http-metrics
+    port: 9100
+    targetPort: 9100
+    protocol: TCP
+  type: ClusterIP
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: enhanced-prometheus
+  namespace: nova-forge-observability
+  labels:
+    app: enhanced-prometheus
+    component: observability
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: enhanced-grafana
+  namespace: nova-forge-observability
+  labels:
+    app: enhanced-grafana
+    component: observability
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: jaeger-distributed-tracing
+  namespace: nova-forge-observability
+  labels:
+    app: jaeger-distributed-tracing
+    component: observability
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: node-exporter-enhanced
+  namespace: nova-forge-observability
+  labels:
+    app: node-exporter-enhanced
+    component: observability
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: enhanced-prometheus-role
+  labels:
+    app: enhanced-prometheus
+    component: observability
+rules:
+- apiGroups: [""]
+  resources: ["nodes", "nodes/proxy", "nodes/metrics", "services", "endpoints", "pods", "ingresses", "configmaps"]
+  verbs: ["get", "list", "watch"]
+- apiGroups: ["extensions", "networking.k8s.io"]
+  resources: ["ingresses"]
+  verbs: ["get", "list", "watch"]
+- apiGroups: [""]
+  resources: ["configmaps"]
+  verbs: ["get"]
+- nonResourceURLs: ["/metrics", "/metrics/cadvisor"]
+  verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: enhanced-prometheus-binding
+  labels:
+    app: enhanced-prometheus
+    component: observability
+subjects:
+- kind: ServiceAccount
+  name: enhanced-prometheus
+  namespace: nova-forge-observability
+roleRef:
+  kind: ClusterRole
+  name: enhanced-prometheus-role
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: prometheus-data-pvc
+  namespace: nova-forge-observability
+  labels:
+    app: enhanced-prometheus
+    component: observability
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 200Gi
+  storageClassName: fast-ssd
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: grafana-data-pvc
+  namespace: nova-forge-observability
+  labels:
+    app: enhanced-grafana
+    component: observability
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 50Gi
+  storageClassName: fast-ssd
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: thanos-objstore-secret
+  namespace: nova-forge-observability
+  labels:
+    app: enhanced-prometheus
+    component: observability
+type: Opaque
+data:
+  config.yaml: |
+    dHlwZTogUzMKY29uZmlnOgogIGJ1Y2tldDogbm92YS1mb3JnZS10aGFub3MtYmFja3VwCiAgZW5kcG9pbnQ6IHMzLmFtYXpvbmF3cy5jb20KICBhY2Nlc3Nfa2V5OiBBa2lhSW9zZm9kbm4yM0V4YW1wbGUKICBzZWNyZXRfa2V5OiBZb3VyUzNTZWNyZXRLZXlFeGFtcGxlCiAgaHR0cF9jb25maWc6CiAgICBpbnNlY3VyZV9za2lwX3ZlcmlmeTogZmFsc2UK
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: grafana-admin-secret
+  namespace: nova-forge-observability
+  labels:
+    app: enhanced-grafana
+    component: observability
+type: Opaque
+data:
+  username: YWRtaW4=  # admin
+  password: Tm92YUZvcmdlR3JhZmFuYVBhc3N3b3JkMTIz  # NovaForgeGrafanaPassword123
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: grafana-db-secret
+  namespace: nova-forge-observability
+  labels:
+    app: enhanced-grafana
+    component: observability
+type: Opaque
+data:
+  host: cG9zdGdyZXNxbC1ncmFmYW5hOjU0MzI=  # postgresql-grafana:5432
+  database: Z3JhZmFuYQ==  # grafana
+  username: Z3JhZmFuYQ==  # grafana
+  password: R3JhZmFuYVBhc3N3b3JkMTIz  # GrafanaPassword123
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: grafana-metrics-secret
+  namespace: nova-forge-observability
+  labels:
+    app: enhanced-grafana
+    component: observability
+type: Opaque
+data:
+  password: R3JhZmFuYU1ldHJpY3NQYXNzd29yZDEyMw==  # GrafanaMetricsPassword123
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: grafana-redis-secret
+  namespace: nova-forge-observability
+  labels:
+    app: enhanced-grafana
+    component: observability
+type: Opaque
+data:
+  connection-string: YWRkcj1yZWRpcy1zZXJ2aWNlOjYzNzkgZGI9MAA=  # addr=redis-service:6379 db=0
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: jaeger-elasticsearch-secret
+  namespace: nova-forge-observability
+  labels:
+    app: jaeger-distributed-tracing
+    component: observability
+type: Opaque
+data:
+  server-urls: aHR0cHM6Ly9lbGFzdGljc2VhcmNoLXNlcnZpY2U6OTIwMA==  # https://elasticsearch-service:9200
+  username: amFlZ2Vy  # jaeger
+  password: SmFlZ2VyUGFzc3dvcmQxMjM=  # JaegerPassword123
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: enhanced-prometheus-config
+  namespace: nova-forge-observability
+  labels:
+    app: enhanced-prometheus
+    component: observability
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 15s
+      scrape_timeout: 10s
+      evaluation_interval: 15s
+      external_labels:
+        cluster: nova-forge
+        region: us-east-1
+        environment: production
+        replica: $(POD_NAME)
+
+    rule_files:
+      - "/etc/prometheus/rules/*.yml"
+
+    alerting:
+      alertmanagers:
+        - static_configs:
+            - targets:
+              - alertmanager:9093
+          scheme: http
+          timeout: 10s
+          api_version: v2
+
+    scrape_configs:
+      # Prometheus self-monitoring
+      - job_name: 'prometheus'
+        static_configs:
+          - targets: ['localhost:9090']
+        scrape_interval: 15s
+        metrics_path: /metrics
+
+      # Kubernetes API server
+      - job_name: 'kubernetes-apiservers'
+        kubernetes_sd_configs:
+          - role: endpoints
+            namespaces:
+              names:
+                - default
+        scheme: https
+        tls_config:
+          ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+        bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_namespace, __meta_kubernetes_service_name, __meta_kubernetes_endpoint_port_name]
+            action: keep
+            regex: default;kubernetes;https
+
+      # Kubernetes nodes
+      - job_name: 'kubernetes-nodes'
+        kubernetes_sd_configs:
+          - role: node
+        scheme: https
+        tls_config:
+          ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+        bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+        relabel_configs:
+          - action: labelmap
+            regex: __meta_kubernetes_node_label_(.+)
+          - target_label: __address__
+            replacement: kubernetes.default.svc:443
+          - source_labels: [__meta_kubernetes_node_name]
+            regex: (.+)
+            target_label: __metrics_path__
+            replacement: /api/v1/nodes/${1}/proxy/metrics
+
+      # Kubernetes pods
+      - job_name: 'kubernetes-pods'
+        kubernetes_sd_configs:
+          - role: pod
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
+            action: keep
+            regex: true
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path]
+            action: replace
+            target_label: __metrics_path__
+            regex: (.+)
+          - source_labels: [__address__, __meta_kubernetes_pod_annotation_prometheus_io_port]
+            action: replace
+            regex: ([^:]+)(?::\d+)?;(\d+)
+            replacement: $1:$2
+            target_label: __address__
+          - action: labelmap
+            regex: __meta_kubernetes_pod_label_(.+)
+          - source_labels: [__meta_kubernetes_namespace]
+            action: replace
+            target_label: kubernetes_namespace
+          - source_labels: [__meta_kubernetes_pod_name]
+            action: replace
+            target_label: kubernetes_pod_name
+
+      # Kubernetes services
+      - job_name: 'kubernetes-services'
+        kubernetes_sd_configs:
+          - role: service
+        metrics_path: /probe
+        params:
+          module: [http_2xx]
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_probe]
+            action: keep
+            regex: true
+          - source_labels: [__address__]
+            target_label: __param_target
+          - target_label: __address__
+            replacement: blackbox-exporter:9115
+          - source_labels: [__param_target]
+            target_label: instance
+          - action: labelmap
+            regex: __meta_kubernetes_service_label_(.+)
+          - source_labels: [__meta_kubernetes_namespace]
+            target_label: kubernetes_namespace
+          - source_labels: [__meta_kubernetes_service_name]
+            target_label: kubernetes_name
+
+      # Node Exporter
+      - job_name: 'node-exporter'
+        kubernetes_sd_configs:
+          - role: endpoints
+            namespaces:
+              names:
+                - nova-forge-observability
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_endpoints_name]
+            action: keep
+            regex: node-exporter-service
+          - source_labels: [__meta_kubernetes_endpoint_port_name]
+            action: keep
+            regex: http-metrics
+
+      # Nova Forge specific applications
+      - job_name: 'nova-forge-testing'
+        kubernetes_sd_configs:
+          - role: endpoints
+            namespaces:
+              names:
+                - nova-forge-testing
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_scrape]
+            action: keep
+            regex: true
+
+      - job_name: 'nova-forge-security'
+        kubernetes_sd_configs:
+          - role: endpoints
+            namespaces:
+              names:
+                - nova-forge-security
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_scrape]
+            action: keep
+            regex: true
+
+      - job_name: 'nova-forge-performance'
+        kubernetes_sd_configs:
+          - role: endpoints
+            namespaces:
+              names:
+                - nova-forge-performance
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_scrape]
+            action: keep
+            regex: true
+
+      - job_name: 'nova-forge-governance'
+        kubernetes_sd_configs:
+          - role: endpoints
+            namespaces:
+              names:
+                - nova-forge-governance
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_scrape]
+            action: keep
+            regex: true
+
+    remote_write:
+      - url: "https://prometheus-remote-write.nova-forge.io/api/v1/write"
+        queue_config:
+          max_samples_per_send: 10000
+          max_shards: 200
+          capacity: 100000
+        metadata_config:
+          send: true
+          send_interval: 30s
+        headers:
+          X-Prometheus-Remote-Write-Version: "0.1.0"
+          Authorization: "Bearer <token>"
+
+    remote_read:
+      - url: "https://prometheus-remote-read.nova-forge.io/api/v1/read"
+        headers:
+          Authorization: "Bearer <token>"
+
+    storage:
+      tsdb:
+        retention_time: 30d
+        retention_size: 100GB
+        wal_compression: true
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-rules-config
+  namespace: nova-forge-observability
+  labels:
+    app: enhanced-prometheus
+    component: observability
+data:
+  nova-forge-alerts.yml: |
+    groups:
+    - name: nova-forge.rules
+      rules:
+      # High-level application alerts
+      - alert: NovaForgeAPIDown
+        expr: up{job="nova-forge-api"} == 0
+        for: 5m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Nova Forge API is down"
+          description: "Nova Forge API has been down for more than 5 minutes."
+
+      - alert: HighErrorRate
+        expr: rate(http_requests_total{status=~"5.."}[5m]) / rate(http_requests_total[5m]) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "High error rate detected"
+          description: "Error rate is {{ $value | humanizePercentage }} for {{ $labels.job }}"
+
+      - alert: HighLatency
+        expr: histogram_quantile(0.95, rate(http_request_duration_seconds_bucket[5m])) > 1.0
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "High latency detected"
+          description: "95th percentile latency is {{ $value }}s for {{ $labels.job }}"
+
+      # Infrastructure alerts
+      - alert: KubernetesNodeDown
+        expr: up{job="kubernetes-nodes"} == 0
+        for: 5m
+        labels:
+          severity: critical
+          team: infrastructure
+        annotations:
+          summary: "Kubernetes node is down"
+          description: "Node {{ $labels.instance }} has been down for more than 5 minutes."
+
+      - alert: KubernetesPodCrashLooping
+        expr: rate(kube_pod_container_status_restarts_total[15m]) > 0
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Pod is crash looping"
+          description: "Pod {{ $labels.namespace }}/{{ $labels.pod }} is crash looping."
+
+      - alert: KubernetesNodeNotReady
+        expr: kube_node_status_condition{condition="Ready",status="true"} == 0
+        for: 5m
+        labels:
+          severity: warning
+          team: infrastructure
+        annotations:
+          summary: "Kubernetes node not ready"
+          description: "Node {{ $labels.node }} is not ready."
+
+      # Resource utilization alerts
+      - alert: HighCPUUsage
+        expr: 100 - (avg by(instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 80
+        for: 5m
+        labels:
+          severity: warning
+          team: infrastructure
+        annotations:
+          summary: "High CPU usage"
+          description: "CPU usage is {{ $value }}% on {{ $labels.instance }}"
+
+      - alert: HighMemoryUsage
+        expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100 > 85
+        for: 5m
+        labels:
+          severity: warning
+          team: infrastructure
+        annotations:
+          summary: "High memory usage"
+          description: "Memory usage is {{ $value }}% on {{ $labels.instance }}"
+
+      - alert: HighDiskUsage
+        expr: (1 - (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"})) * 100 > 85
+        for: 5m
+        labels:
+          severity: warning
+          team: infrastructure
+        annotations:
+          summary: "High disk usage"
+          description: "Disk usage is {{ $value }}% on {{ $labels.instance }}"
+
+      # Security alerts
+      - alert: SecurityScanFailure
+        expr: security_scan_success == 0
+        for: 1m
+        labels:
+          severity: critical
+          team: security
+        annotations:
+          summary: "Security scan failed"
+          description: "Security scan for {{ $labels.component }} has failed."
+
+      - alert: VulnerabilitiesDetected
+        expr: security_vulnerabilities_total{severity="critical"} > 0
+        for: 1m
+        labels:
+          severity: critical
+          team: security
+        annotations:
+          summary: "Critical vulnerabilities detected"
+          description: "{{ $value }} critical vulnerabilities detected in {{ $labels.component }}"
+
+      # Testing alerts
+      - alert: TestExecutionFailure
+        expr: test_execution_success_rate < 0.95
+        for: 5m
+        labels:
+          severity: warning
+          team: qa
+        annotations:
+          summary: "Test execution failure rate too high"
+          description: "Test success rate is {{ $value | humanizePercentage }} for {{ $labels.test_suite }}"
+
+      # Performance alerts
+      - alert: LoadTestFailure
+        expr: load_test_success == 0
+        for: 1m
+        labels:
+          severity: warning
+          team: performance
+        annotations:
+          summary: "Load test failed"
+          description: "Load test {{ $labels.test_name }} has failed."
+
+      # Policy violation alerts
+      - alert: PolicyViolation
+        expr: opa_policy_violations_total > 0
+        for: 1m
+        labels:
+          severity: warning
+          team: compliance
+        annotations:
+          summary: "Policy violation detected"
+          description: "{{ $value }} policy violations detected for policy {{ $labels.policy_name }}"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-config
+  namespace: nova-forge-observability
+  labels:
+    app: enhanced-grafana
+    component: observability
+data:
+  grafana.ini: |
+    [default]
+    instance_name = Nova Forge Grafana
+
+    [server]
+    protocol = http
+    http_addr = 0.0.0.0
+    http_port = 3000
+    domain = grafana.nova-forge.io
+    enforce_domain = false
+    root_url = https://grafana.nova-forge.io
+    serve_from_sub_path = false
+    router_logging = false
+    static_root_path = public
+    enable_gzip = true
+    cert_file =
+    cert_key =
+    socket =
+    cdn_url =
+
+    [database]
+    type = postgres
+    host = postgresql-grafana:5432
+    name = grafana
+    user = grafana
+    password = GrafanaPassword123
+    ssl_mode = require
+    ca_cert_path =
+    client_key_path =
+    client_cert_path =
+    server_cert_name =
+    path = grafana.db
+    max_idle_conn = 2
+    max_open_conn =
+    conn_max_lifetime = 14400
+    log_queries =
+    cache_mode = private
+
+    [remote_cache]
+    type = redis
+    connstr = addr=redis-service:6379,pool_size=100,db=0
+
+    [security]
+    admin_user = admin
+    admin_password = NovaForgeGrafanaPassword123
+    secret_key = SW2YcwTIb9zpOOhoPsMm
+    login_remember_days = 7
+    cookie_username = grafana_user
+    cookie_remember_name = grafana_remember
+    disable_gravatar = false
+    data_source_proxy_whitelist =
+    disable_brute_force_login_protection = false
+    cookie_secure = true
+    cookie_samesite = strict
+    allow_embedding = false
+    strict_transport_security = true
+    strict_transport_security_max_age_seconds = 86400
+    strict_transport_security_preload = false
+    strict_transport_security_subdomains = false
+    x_content_type_options = true
+    x_xss_protection = true
+
+    [snapshots]
+    external_enabled = true
+    external_snapshot_url = https://snapshots-external.grafana.net
+    external_snapshot_name = Publish to snapshot.grafana.net
+    remove_expired = true
+
+    [dashboards]
+    versions_to_keep = 20
+    min_refresh_interval = 5s
+
+    [users]
+    allow_sign_up = false
+    allow_org_create = false
+    auto_assign_org = true
+    auto_assign_org_id = 1
+    auto_assign_org_role = Viewer
+    verify_email_enabled = false
+    login_hint = email or username
+    password_hint = password
+    default_theme = dark
+    external_manage_link_url =
+    external_manage_link_name =
+    external_manage_info =
+
+    [auth]
+    login_cookie_name = grafana_session
+    login_maximum_inactive_lifetime_duration =
+    login_maximum_lifetime_duration =
+    token_rotation_interval_minutes = 10
+    disable_login_form = false
+    disable_signout_menu = false
+    signout_redirect_url =
+    oauth_auto_login = false
+    oauth_state_cookie_max_age = 600
+
+    [auth.anonymous]
+    enabled = false
+    org_name = Main Org.
+    org_role = Viewer
+    hide_version = false
+
+    [auth.github]
+    enabled = false
+    allow_sign_up = true
+    client_id = some_id
+    client_secret = some_secret
+    scopes = user:email,read:org
+    auth_url = https://github.com/login/oauth/authorize
+    token_url = https://github.com/login/oauth/access_token
+    api_url = https://api.github.com/user
+    allowed_domains =
+    team_ids =
+    allowed_organizations =
+
+    [auth.google]
+    enabled = false
+    allow_sign_up = true
+    client_id = some_client_id
+    client_secret = some_client_secret
+    scopes = https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email
+    auth_url = https://accounts.google.com/o/oauth2/auth
+    token_url = https://accounts.google.com/o/oauth2/token
+    api_url = https://www.googleapis.com/oauth2/v1/userinfo
+    allowed_domains =
+    hosted_domain =
+
+    [session]
+    provider = redis
+    provider_config = addr=redis-service:6379,pool_size=100,db=0
+    cookie_name = grafana_sess
+    cookie_secure = true
+    session_life_time = 86400
+    gc_interval_time = 86400
+
+    [dataproxy]
+    logging = false
+    timeout = 30
+    send_user_header = false
+
+    [analytics]
+    reporting_enabled = false
+    check_for_updates = false
+    google_analytics_ua_id =
+    google_tag_manager_id =
+
+    [log]
+    mode = console
+    level = info
+    format = logfmt
+    filters =
+
+    [log.console]
+    level =
+    format = console
+
+    [log.file]
+    level =
+    format = text
+    log_rotate = true
+    max_lines = 1000000
+    max_size_shift = 28
+    daily_rotate = true
+    max_days = 7
+
+    [log.syslog]
+    level =
+    format = text
+    network =
+    address =
+    facility =
+    tag =
+
+    [metrics]
+    enabled = true
+    interval_seconds = 10
+    basic_auth_username = grafana
+    basic_auth_password = GrafanaMetricsPassword123
+
+    [metrics.graphite]
+    address =
+    prefix = prod.grafana.%(instance_name)s.
+
+    [grafana_com]
+    url = https://grafana.com
+
+    [tracing.jaeger]
+    address = jaeger-service:14268
+    always_included_tag = tag1:value1
+    sampler_type = const
+    sampler_param = 1
+
+    [external_image_storage]
+    provider = s3
+
+    [external_image_storage.s3]
+    bucket = nova-forge-grafana-images
+    region = us-east-1
+    path = grafana-images/
+    bucket_url =
+    access_key = AKIA...
+    secret_key = secret_key
+
+    [alerting]
+    enabled = true
+    execute_alerts = true
+    error_or_timeout = alerting
+    nodata_or_nullvalues = no_data
+    concurrent_render_limit = 5
+    evaluation_timeout_seconds = 30
+    notification_timeout_seconds = 30
+    max_attempts = 3
+    min_interval_seconds = 1
+
+    [unified_alerting]
+    enabled = true
+    ha_listen_address = "0.0.0.0:9094"
+    ha_advertise_address = ""
+    ha_peers = ""
+    ha_peer_timeout = "15s"
+    ha_gossip_interval = "200ms"
+    ha_push_pull_interval = "60s"
+    execute_alerts = true
+    evaluation_timeout = 30s
+    max_attempts = 3
+    min_interval = 10s
+
+    [smtp]
+    enabled = false
+    host = localhost:587
+    user =
+    password =
+    cert_file =
+    key_file =
+    skip_verify = false
+    from_address = admin@grafana.localhost
+    from_name = Grafana
+    ehlo_identity = dashboard.example.com
+
+    [emails]
+    welcome_email_on_sign_up = false
+    templates_pattern = emails/*.html
+
+    [feature_toggles]
+    enable = publicDashboards,scenes,correlations,datasourceQueryMultiStatus,traceToMetrics,newNavigation,cloudWatchDynamicLabels,disableSecretsCompatibility,logRequestsInstrumentedAsUnknown,sseGroupByDatasource,structuredLogging
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: jaeger-config
+  namespace: nova-forge-observability
+  labels:
+    app: jaeger-distributed-tracing
+    component: observability
+data:
+  ui-config.json: |
+    {
+      "monitor": {
+        "menuEnabled": true
+      },
+      "dependencies": {
+        "menuEnabled": true
+      },
+      "archiveEnabled": true,
+      "tracking": {
+        "gaID": "UA-000000-2",
+        "trackErrors": true
+      },
+      "menu": [
+        {
+          "label": "Nova Forge Documentation",
+          "url": "https://docs.nova-forge.io",
+          "newTab": true
+        },
+        {
+          "label": "Support",
+          "url": "https://support.nova-forge.io",
+          "newTab": true
+        }
+      ],
+      "linkPatterns": [
+        {
+          "type": "logs",
+          "key": "logsLink",
+          "url": "https://grafana.nova-forge.io/explore?left=%5B%22now-1h%22,%22now%22,%22Loki%22,%7B%22expr%22:%22%7Bnamespace%3D%5C%22#{process.tags.namespace}%5C%22%7D%20%7C%3D%20%5C%22#{traceID}%5C%22%22%7D%5D",
+          "text": "View Logs"
+        }
+      ]
+    }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: enhanced-prometheus-hpa
+  namespace: nova-forge-observability
+  labels:
+    app: enhanced-prometheus
+    component: observability
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: enhanced-prometheus
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 70
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 80
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: enhanced-observability-monitor
+  namespace: nova-forge-observability
+  labels:
+    component: observability
+    prometheus: kube-prometheus
+spec:
+  selector:
+    matchLabels:
+      component: observability
+  endpoints:
+  - port: http
+    path: /metrics
+    interval: 15s
+    scrapeTimeout: 10s
+  - port: admin-http
+    path: /metrics
+    interval: 30s
+    scrapeTimeout: 10s

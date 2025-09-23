@@ -1,0 +1,133 @@
+# Nova Forge Monitoring Stack - Jaeger Configuration
+# Distributed tracing configuration for Nova Forge multi-agent platform
+
+# Jaeger All-in-One Configuration
+version: "3.8"
+
+services:
+  jaeger:
+    image: jaegertracing/all-in-one:1.50
+    container_name: jaeger
+    environment:
+      - COLLECTOR_ZIPKIN_HOST_PORT=:9411
+      - COLLECTOR_OTLP_ENABLED=true
+      - QUERY_BASE_PATH=/jaeger
+      - SPAN_STORAGE_TYPE=elasticsearch
+      - ES_SERVER_URLS=http://elasticsearch:9200
+      - ES_USERNAME=elastic
+      - ES_PASSWORD=${ELASTICSEARCH_PASSWORD}
+      - ES_INDEX_PREFIX=jaeger
+      - ES_CREATE_INDEX_TEMPLATES=true
+      - SAMPLING_STRATEGIES_FILE=/etc/jaeger/sampling_strategies.json
+      - LOG_LEVEL=info
+    ports:
+      - "5775:5775/udp"  # accept zipkin.thrift over compact thrift protocol (deprecated, used by legacy clients only)
+      - "6831:6831/udp"  # accept jaeger.thrift over compact thrift protocol
+      - "6832:6832/udp"  # accept jaeger.thrift over binary thrift protocol
+      - "5778:5778"      # serve configs
+      - "16686:16686"    # serve frontend
+      - "14268:14268"    # accept jaeger.thrift directly from clients
+      - "14250:14250"    # accept model.proto
+      - "9411:9411"      # Zipkin compatible endpoint (optional)
+    volumes:
+      - ./sampling_strategies.json:/etc/jaeger/sampling_strategies.json:ro
+      - ./jaeger-ui.json:/etc/jaeger/jaeger-ui.json:ro
+    networks:
+      - nova-forge-monitoring
+    restart: unless-stopped
+    depends_on:
+      - elasticsearch
+
+  # Jaeger Agent for distributed deployment (optional)
+  jaeger-agent:
+    image: jaegertracing/jaeger-agent:1.50
+    container_name: jaeger-agent
+    environment:
+      - REPORTER_GRPC_HOST_PORT=jaeger-collector:14250
+      - LOG_LEVEL=info
+    ports:
+      - "5775:5775/udp"
+      - "6831:6831/udp"
+      - "6832:6832/udp"
+      - "5778:5778"
+    networks:
+      - nova-forge-monitoring
+    restart: unless-stopped
+    depends_on:
+      - jaeger-collector
+
+  # Jaeger Collector (for production deployment)
+  jaeger-collector:
+    image: jaegertracing/jaeger-collector:1.50
+    container_name: jaeger-collector
+    environment:
+      - SPAN_STORAGE_TYPE=elasticsearch
+      - ES_SERVER_URLS=http://elasticsearch:9200
+      - ES_USERNAME=elastic
+      - ES_PASSWORD=${ELASTICSEARCH_PASSWORD}
+      - ES_INDEX_PREFIX=jaeger
+      - COLLECTOR_ZIPKIN_HOST_PORT=:9411
+      - COLLECTOR_OTLP_ENABLED=true
+      - LOG_LEVEL=info
+    ports:
+      - "14269:14269"    # admin port: health check at / and metrics at /metrics
+      - "14268:14268"    # accept jaeger.thrift directly from clients
+      - "14267:14267"    # accept jaeger.thrift via gRPC
+      - "14250:14250"    # accept model.proto via gRPC
+      - "9411:9411"      # Zipkin compatible endpoint
+    networks:
+      - nova-forge-monitoring
+    restart: unless-stopped
+    depends_on:
+      - elasticsearch
+
+  # Jaeger Query Service
+  jaeger-query:
+    image: jaegertracing/jaeger-query:1.50
+    container_name: jaeger-query
+    environment:
+      - SPAN_STORAGE_TYPE=elasticsearch
+      - ES_SERVER_URLS=http://elasticsearch:9200
+      - ES_USERNAME=elastic
+      - ES_PASSWORD=${ELASTICSEARCH_PASSWORD}
+      - ES_INDEX_PREFIX=jaeger
+      - QUERY_BASE_PATH=/jaeger
+      - LOG_LEVEL=info
+    ports:
+      - "16686:16686"
+      - "16687:16687"
+    networks:
+      - nova-forge-monitoring
+    restart: unless-stopped
+    depends_on:
+      - elasticsearch
+
+  # Elasticsearch for Jaeger storage
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.10.0
+    container_name: elasticsearch-jaeger
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=true
+      - ELASTIC_PASSWORD=${ELASTICSEARCH_PASSWORD}
+      - "ES_JAVA_OPTS=-Xms2g -Xmx2g"
+      - bootstrap.memory_lock=true
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    volumes:
+      - elasticsearch-data:/usr/share/elasticsearch/data
+    ports:
+      - "9200:9200"
+    networks:
+      - nova-forge-monitoring
+    restart: unless-stopped
+
+networks:
+  nova-forge-monitoring:
+    external: true
+
+volumes:
+  elasticsearch-data:
+    driver: local

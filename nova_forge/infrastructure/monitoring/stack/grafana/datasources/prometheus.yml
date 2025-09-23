@@ -1,0 +1,142 @@
+# Nova Forge Monitoring Stack - Grafana Datasources Configuration
+# Automated datasource configuration for comprehensive monitoring
+
+apiVersion: 1
+
+datasources:
+  # Primary Prometheus datasource
+  - name: Prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    uid: prometheus
+    isDefault: true
+    editable: true
+    jsonData:
+      httpMethod: POST
+      queryTimeout: 60s
+      timeInterval: 30s
+      manageAlerts: true
+      alertmanagerUid: alertmanager
+      exemplarTraceIdDestinations:
+        - name: traceID
+          datasourceUid: jaeger
+    secureJsonData:
+      httpHeaderValue1: ""
+
+  # Alertmanager datasource
+  - name: Alertmanager
+    type: alertmanager
+    access: proxy
+    url: http://alertmanager:9093
+    uid: alertmanager
+    editable: true
+    jsonData:
+      implementation: prometheus
+      handleGrafanaManagedAlerts: true
+
+  # Jaeger for distributed tracing
+  - name: Jaeger
+    type: jaeger
+    access: proxy
+    url: http://jaeger-query:16686
+    uid: jaeger
+    editable: true
+    jsonData:
+      tracesToLogs:
+        datasourceUid: loki
+        tags:
+          - key: service.name
+            value: service
+          - key: trace_id
+            value: trace_id
+        mappedTags:
+          - key: service.name
+            value: service
+        mapTagNamesEnabled: true
+        spanStartTimeShift: -1h
+        spanEndTimeShift: 1h
+        filterByTraceID: true
+        filterBySpanID: false
+      nodeGraph:
+        enabled: true
+      spanBar:
+        type: Tag
+        tag: http.status_code
+
+  # Loki for log aggregation
+  - name: Loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    uid: loki
+    editable: true
+    jsonData:
+      maxLines: 1000
+      derivedFields:
+        - name: traceID
+          matcherRegex: "trace_id=(\\w+)"
+          url: "$${__value.raw}"
+          datasourceUid: jaeger
+        - name: span_id
+          matcherRegex: "span_id=(\\w+)"
+          url: "$${__value.raw}"
+          datasourceUid: jaeger
+
+  # Tempo for additional tracing (if needed)
+  - name: Tempo
+    type: tempo
+    access: proxy
+    url: http://tempo:3200
+    uid: tempo
+    editable: true
+    jsonData:
+      tracesToLogs:
+        datasourceUid: loki
+        tags:
+          - service.name
+          - trace_id
+        mappedTags:
+          - key: service.name
+            value: service
+        mapTagNamesEnabled: true
+        spanStartTimeShift: -1h
+        spanEndTimeShift: 1h
+      nodeGraph:
+        enabled: true
+      search:
+        hide: false
+      lokiSearch:
+        datasourceUid: loki
+
+  # InfluxDB for time series data (if needed)
+  - name: InfluxDB
+    type: influxdb
+    access: proxy
+    url: http://influxdb:8086
+    uid: influxdb
+    database: nova_forge
+    user: monitoring
+    editable: true
+    secureJsonData:
+      password: "$${INFLUXDB_PASSWORD}"
+
+  # CloudWatch for AWS metrics
+  - name: CloudWatch
+    type: cloudwatch
+    uid: cloudwatch
+    editable: true
+    jsonData:
+      authType: default
+      defaultRegion: us-east-1
+      assumeRoleArn: "arn:aws:iam::ACCOUNT_ID:role/GrafanaCloudWatchRole"
+    secureJsonData:
+      accessKey: "$${AWS_ACCESS_KEY_ID}"
+      secretKey: "$${AWS_SECRET_ACCESS_KEY}"
+
+  # TestData datasource for testing
+  - name: TestData
+    type: testdata
+    uid: testdata
+    isDefault: false
+    editable: true

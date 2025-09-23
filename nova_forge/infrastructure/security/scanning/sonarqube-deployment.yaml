@@ -1,0 +1,553 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nova-forge-security
+  labels:
+    name: nova-forge-security
+    component: security-scanning
+    layer: infrastructure
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sonarqube
+  namespace: nova-forge-security
+  labels:
+    app: sonarqube
+    component: security-scanning
+    layer: infrastructure
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: sonarqube
+  template:
+    metadata:
+      labels:
+        app: sonarqube
+        component: security-scanning
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9000"
+        prometheus.io/path: "/api/monitoring/metrics"
+    spec:
+      serviceAccountName: sonarqube
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+      - name: init-sysctl
+        image: busybox:1.35
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          privileged: true
+          runAsUser: 0
+        command:
+        - sh
+        - -c
+        - |
+          sysctl -w vm.max_map_count=524288
+          sysctl -w fs.file-max=131072
+          ulimit -n 131072
+          ulimit -u 8192
+      - name: init-db
+        image: postgres:15-alpine
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: PGHOST
+          value: "postgresql-sonarqube"
+        - name: PGPORT
+          value: "5432"
+        - name: PGUSER
+          valueFrom:
+            secretKeyRef:
+              name: sonarqube-postgres-secret
+              key: username
+        - name: PGPASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: sonarqube-postgres-secret
+              key: password
+        - name: PGDATABASE
+          value: "sonarqube"
+        command:
+        - sh
+        - -c
+        - |
+          until pg_isready; do
+            echo "Waiting for PostgreSQL..."
+            sleep 2
+          done
+          echo "PostgreSQL is ready!"
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+      containers:
+      - name: sonarqube
+        image: sonarqube:10.3-community
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 9000
+          name: http
+          protocol: TCP
+        env:
+        - name: SONAR_JDBC_URL
+          valueFrom:
+            secretKeyRef:
+              name: sonarqube-postgres-secret
+              key: jdbc-url
+        - name: SONAR_JDBC_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: sonarqube-postgres-secret
+              key: username
+        - name: SONAR_JDBC_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: sonarqube-postgres-secret
+              key: password
+        - name: SONAR_WEB_HOST
+          value: "0.0.0.0"
+        - name: SONAR_WEB_PORT
+          value: "9000"
+        - name: SONAR_WEB_CONTEXT
+          value: "/sonarqube"
+        - name: SONAR_CE_JAVAADDITIONALOPTS
+          value: "-XX:+UnlockExperimentalVMOptions -XX:+UseCGroupMemoryLimitForHeap"
+        - name: SONAR_WEB_JAVAADDITIONALOPTS
+          value: "-XX:+UnlockExperimentalVMOptions -XX:+UseCGroupMemoryLimitForHeap"
+        - name: SONAR_LOG_LEVEL
+          value: "INFO"
+        - name: SONAR_PLUGINS_RISK_CONSENT
+          value: "ACCEPTED"
+        resources:
+          requests:
+            memory: "2Gi"
+            cpu: "500m"
+            ephemeral-storage: "1Gi"
+          limits:
+            memory: "6Gi"
+            cpu: "2000m"
+            ephemeral-storage: "10Gi"
+        livenessProbe:
+          httpGet:
+            path: /sonarqube/api/system/status
+            port: http
+          initialDelaySeconds: 120
+          periodSeconds: 30
+          timeoutSeconds: 10
+          failureThreshold: 6
+        readinessProbe:
+          httpGet:
+            path: /sonarqube/api/system/status
+            port: http
+          initialDelaySeconds: 60
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 6
+        startupProbe:
+          httpGet:
+            path: /sonarqube/api/system/status
+            port: http
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 24
+        volumeMounts:
+        - name: sonarqube-data
+          mountPath: /opt/sonarqube/data
+        - name: sonarqube-logs
+          mountPath: /opt/sonarqube/logs
+        - name: sonarqube-extensions
+          mountPath: /opt/sonarqube/extensions
+        - name: sonarqube-conf
+          mountPath: /opt/sonarqube/conf
+        - name: tmp-volume
+          mountPath: /tmp
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: false
+          capabilities:
+            drop:
+            - ALL
+            add:
+            - CHOWN
+            - SETGID
+            - SETUID
+      volumes:
+      - name: sonarqube-data
+        persistentVolumeClaim:
+          claimName: sonarqube-data-pvc
+      - name: sonarqube-logs
+        persistentVolumeClaim:
+          claimName: sonarqube-logs-pvc
+      - name: sonarqube-extensions
+        persistentVolumeClaim:
+          claimName: sonarqube-extensions-pvc
+      - name: sonarqube-conf
+        configMap:
+          name: sonarqube-config
+      - name: tmp-volume
+        emptyDir:
+          sizeLimit: 1Gi
+      nodeSelector:
+        workload-type: security-scanning
+      tolerations:
+      - key: "security-workload"
+        operator: "Equal"
+        value: "true"
+        effect: "NoSchedule"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgresql-sonarqube
+  namespace: nova-forge-security
+  labels:
+    app: postgresql-sonarqube
+    component: security-scanning
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: postgresql-sonarqube
+  template:
+    metadata:
+      labels:
+        app: postgresql-sonarqube
+        component: security-scanning
+    spec:
+      securityContext:
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: postgresql
+        image: postgres:15-alpine
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 5432
+          name: postgresql
+          protocol: TCP
+        env:
+        - name: POSTGRES_DB
+          value: "sonarqube"
+        - name: POSTGRES_USER
+          valueFrom:
+            secretKeyRef:
+              name: sonarqube-postgres-secret
+              key: username
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: sonarqube-postgres-secret
+              key: password
+        - name: PGDATA
+          value: "/var/lib/postgresql/data/pgdata"
+        resources:
+          requests:
+            memory: "1Gi"
+            cpu: "250m"
+          limits:
+            memory: "2Gi"
+            cpu: "1000m"
+        livenessProbe:
+          exec:
+            command:
+            - sh
+            - -c
+            - pg_isready -U $POSTGRES_USER -d $POSTGRES_DB
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 6
+        readinessProbe:
+          exec:
+            command:
+            - sh
+            - -c
+            - pg_isready -U $POSTGRES_USER -d $POSTGRES_DB
+          initialDelaySeconds: 5
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+        volumeMounts:
+        - name: postgresql-data
+          mountPath: /var/lib/postgresql/data
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: false
+          capabilities:
+            drop:
+            - ALL
+      volumes:
+      - name: postgresql-data
+        persistentVolumeClaim:
+          claimName: postgresql-sonarqube-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sonarqube-service
+  namespace: nova-forge-security
+  labels:
+    app: sonarqube
+    component: security-scanning
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "9000"
+    prometheus.io/path: "/sonarqube/api/monitoring/metrics"
+spec:
+  selector:
+    app: sonarqube
+  ports:
+  - name: http
+    port: 9000
+    targetPort: 9000
+    protocol: TCP
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgresql-sonarqube
+  namespace: nova-forge-security
+  labels:
+    app: postgresql-sonarqube
+    component: security-scanning
+spec:
+  selector:
+    app: postgresql-sonarqube
+  ports:
+  - name: postgresql
+    port: 5432
+    targetPort: 5432
+    protocol: TCP
+  type: ClusterIP
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: sonarqube
+  namespace: nova-forge-security
+  labels:
+    app: sonarqube
+    component: security-scanning
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: sonarqube-data-pvc
+  namespace: nova-forge-security
+  labels:
+    app: sonarqube
+    component: security-scanning
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 20Gi
+  storageClassName: fast-ssd
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: sonarqube-logs-pvc
+  namespace: nova-forge-security
+  labels:
+    app: sonarqube
+    component: security-scanning
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+  storageClassName: fast-ssd
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: sonarqube-extensions-pvc
+  namespace: nova-forge-security
+  labels:
+    app: sonarqube
+    component: security-scanning
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi
+  storageClassName: fast-ssd
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgresql-sonarqube-pvc
+  namespace: nova-forge-security
+  labels:
+    app: postgresql-sonarqube
+    component: security-scanning
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 50Gi
+  storageClassName: fast-ssd
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sonarqube-config
+  namespace: nova-forge-security
+  labels:
+    app: sonarqube
+    component: security-scanning
+data:
+  sonar.properties: |
+    # Database configuration
+    sonar.jdbc.username=sonarqube
+    sonar.jdbc.maxActive=60
+    sonar.jdbc.maxIdle=5
+    sonar.jdbc.minIdle=2
+    sonar.jdbc.maxWait=5000
+    sonar.jdbc.minEvictableIdleTimeMillis=600000
+    sonar.jdbc.timeBetweenEvictionRunsMillis=30000
+
+    # Web server configuration
+    sonar.web.javaOpts=-Xmx2g -Xms1g -XX:+HeapDumpOnOutOfMemoryError
+    sonar.web.host=0.0.0.0
+    sonar.web.port=9000
+    sonar.web.context=/sonarqube
+
+    # Compute Engine configuration
+    sonar.ce.javaOpts=-Xmx2g -Xms1g -XX:+HeapDumpOnOutOfMemoryError
+    sonar.ce.workerCount=2
+
+    # Security configuration
+    sonar.security.realm=sonar
+    sonar.authenticator.downcase=true
+
+    # Quality gate configuration
+    sonar.qualitygate.default=Nova Forge Default
+
+    # Plugin configuration
+    sonar.plugins.risk.consent=ACCEPTED
+
+    # Telemetry
+    sonar.telemetry.enable=false
+
+    # Analysis configuration
+    sonar.analysis.mode=publish
+    sonar.analysis.detectedCI=true
+
+    # Performance configuration
+    sonar.search.javaOpts=-Xmx1g -Xms1g -XX:MaxDirectMemorySize=256m -XX:+HeapDumpOnOutOfMemoryError
+    sonar.search.host=0.0.0.0
+    sonar.search.port=9001
+
+    # Logging configuration
+    sonar.log.level=INFO
+    sonar.log.jsonOutput=false
+    sonar.log.console=true
+    sonar.path.logs=logs
+
+    # Nova Forge specific configuration
+    sonar.projectKey.pattern=[a-zA-Z0-9_-]+
+    sonar.branch.longLivedBranches.regex=main|develop|release/.*
+    sonar.pullrequest.branch.regex=feature/.*|bugfix/.*|hotfix/.*
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: sonarqube-postgres-secret
+  namespace: nova-forge-security
+  labels:
+    app: sonarqube
+    component: security-scanning
+type: Opaque
+data:
+  username: c29uYXJxdWJl  # sonarqube
+  password: U29uYXJRdWJlUGFzc3dvcmQxMjM=  # SonarQubePassword123
+  jdbc-url: amRiYzpwb3N0Z3Jlc3FsOi8vcG9zdGdyZXNxbC1zb25hcnF1YmU6NTQzMi9zb25hcnF1YmU=  # jdbc:postgresql://postgresql-sonarqube:5432/sonarqube
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: sonarqube-ingress
+  namespace: nova-forge-security
+  labels:
+    app: sonarqube
+    component: security-scanning
+  annotations:
+    kubernetes.io/ingress.class: nginx
+    nginx.ingress.kubernetes.io/proxy-body-size: "50m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+spec:
+  tls:
+  - hosts:
+    - sonarqube.nova-forge.io
+    secretName: sonarqube-tls
+  rules:
+  - host: sonarqube.nova-forge.io
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: sonarqube-service
+            port:
+              number: 9000
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: sonarqube-monitor
+  namespace: nova-forge-security
+  labels:
+    app: sonarqube
+    component: security-scanning
+    prometheus: kube-prometheus
+spec:
+  selector:
+    matchLabels:
+      app: sonarqube
+  endpoints:
+  - port: http
+    path: /sonarqube/api/monitoring/metrics
+    interval: 30s
+    scrapeTimeout: 10s
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: sonarqube-pdb
+  namespace: nova-forge-security
+  labels:
+    app: sonarqube
+    component: security-scanning
+spec:
+  selector:
+    matchLabels:
+      app: sonarqube
+  minAvailable: 1

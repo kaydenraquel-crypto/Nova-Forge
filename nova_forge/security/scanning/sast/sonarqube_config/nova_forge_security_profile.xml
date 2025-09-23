@@ -1,0 +1,300 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+Nova Forge Enterprise Security Quality Profile for SonarQube
+Comprehensive security-focused rule set for enterprise-grade static analysis
+-->
+<profile>
+  <name>Nova Forge Enterprise Security</name>
+  <language>multi</language>
+  <rules>
+    <!-- Critical Security Rules -->
+
+    <!-- SQL Injection Prevention -->
+    <rule>
+      <repositoryKey>python</repositoryKey>
+      <key>S2077</key>
+      <priority>CRITICAL</priority>
+      <parameters>
+        <parameter>
+          <key>message</key>
+          <value>SQL injection vulnerability detected</value>
+        </parameter>
+      </parameters>
+    </rule>
+
+    <!-- Cross-Site Scripting (XSS) Prevention -->
+    <rule>
+      <repositoryKey>python</repositoryKey>
+      <key>S5131</key>
+      <priority>CRITICAL</priority>
+    </rule>
+
+    <rule>
+      <repositoryKey>javascript</repositoryKey>
+      <key>S5131</key>
+      <priority>CRITICAL</priority>
+    </rule>
+
+    <!-- Hardcoded Credentials Detection -->
+    <rule>
+      <repositoryKey>python</repositoryKey>
+      <key>S2068</key>
+      <priority>CRITICAL</priority>
+    </rule>
+
+    <rule>
+      <repositoryKey>javascript</repositoryKey>
+      <key>S2068</key>
+      <priority>CRITICAL</priority>
+    </rule>
+
+    <!-- Insecure Cryptography -->
+    <rule>
+      <repositoryKey>python</repositoryKey>
+      <key>S5542</key>
+      <priority>HIGH</priority>
+    </rule>
+
+    <rule>
+      <repositoryKey>python</repositoryKey>
+      <key>S5547</key>
+      <priority>HIGH</priority>
+    </rule>
+
+    <!-- LDAP Injection -->
+    <rule>
+      <repositoryKey>python</repositoryKey>
+      <key>S2078</key>
+      <priority>HIGH</priority>
+    </rule>
+
+    <!-- Server-Side Request Forgery (SSRF) -->
+    <rule>
+      <repositoryKey>python</repositoryKey>
+      <key>S5144</key>
+      <priority>HIGH</priority>
+    </rule>
+
+    <rule>
+      <repositoryKey>javascript</repositoryKey>
+      <key>S5144</key>
+      <priority>HIGH</priority>
+    </rule>
+
+    <!-- Cross-Site Request Forgery (CSRF) -->
+    <rule>
+      <repositoryKey>python</repositoryKey>
+      <key>S5122</key>
+      <priority>HIGH</priority>
+    </rule>
+
+    <rule>
+      <repositoryKey>javascript</repositoryKey>
+      <key>S5122</key>
+      <priority>HIGH</priority>
+    </rule>
+
+    <!-- Insecure Communication -->
+    <rule>
+      <repositoryKey>python</repositoryKey>
+      <key>S5332</key>
+      <priority>HIGH</priority>
+    </rule>
+
+    <rule>
+      <repositoryKey>javascript</repositoryKey>
+      <key>S5332</key>
+      <priority>HIGH</priority>
+    </rule>
+
+    <!-- Cookie Security -->
+    <rule>
+      <repositoryKey>javascript</repositoryKey>
+      <key>S3330</key>
+      <priority>MEDIUM</priority>
+    </rule>
+
+    <rule>
+      <repositoryKey>javascript</repositoryKey>
+      <key>S5693</key>
+      <priority>MEDIUM</priority>
+    </rule>
+
+    <!-- JWT Security -->
+    <rule>
+      <repositoryKey>python</repositoryKey>
+      <key>S6287</key>
+      <priority>HIGH</priority>
+    </rule>
+
+    <!-- Debug Features in Production -->
+    <rule>
+      <repositoryKey>javascript</repositoryKey>
+      <key>S4507</key>
+      <priority>MEDIUM</priority>
+    </rule>
+
+    <!-- Weak Random Number Generation -->
+    <rule>
+      <repositoryKey>python</repositoryKey>
+      <key>S2245</key>
+      <priority>MEDIUM</priority>
+    </rule>
+
+    <rule>
+      <repositoryKey>javascript</repositoryKey>
+      <key>S2245</key>
+      <priority>MEDIUM</priority>
+    </rule>
+
+    <!-- HTTP Response Splitting -->
+    <rule>
+      <repositoryKey>python</repositoryKey>
+      <key>S2089</key>
+      <priority>HIGH</priority>
+    </rule>
+
+    <!-- File Upload Vulnerabilities -->
+    <rule>
+      <repositoryKey>python</repositoryKey>
+      <key>S2083</key>
+      <priority>HIGH</priority>
+    </rule>
+
+    <!-- Command Injection -->
+    <rule>
+      <repositoryKey>python</repositoryKey>
+      <key>S2076</key>
+      <priority>CRITICAL</priority>
+    </rule>
+
+    <!-- Path Traversal -->
+    <rule>
+      <repositoryKey>python</repositoryKey>
+      <key>S2083</key>
+      <priority>HIGH</priority>
+    </rule>
+
+    <!-- XML External Entity (XXE) -->
+    <rule>
+      <repositoryKey>python</repositoryKey>
+      <key>S2755</key>
+      <priority>HIGH</priority>
+    </rule>
+
+    <rule>
+      <repositoryKey>java</repositoryKey>
+      <key>S2755</key>
+      <priority>HIGH</priority>
+    </rule>
+
+    <!-- Insecure Deserialization -->
+    <rule>
+      <repositoryKey>python</repositoryKey>
+      <key>S5334</key>
+      <priority>HIGH</priority>
+    </rule>
+
+    <rule>
+      <repositoryKey>java</repositoryKey>
+      <key>S5334</key>
+      <priority>HIGH</priority>
+    </rule>
+
+    <!-- NoSQL Injection -->
+    <rule>
+      <repositoryKey>javascript</repositoryKey>
+      <key>S3649</key>
+      <priority>HIGH</priority>
+    </rule>
+
+    <!-- Regex Denial of Service (ReDoS) -->
+    <rule>
+      <repositoryKey>python</repositoryKey>
+      <key>S2852</key>
+      <priority>MEDIUM</priority>
+    </rule>
+
+    <rule>
+      <repositoryKey>javascript</repositoryKey>
+      <key>S2852</key>
+      <priority>MEDIUM</priority>
+    </rule>
+
+    <!-- Information Disclosure -->
+    <rule>
+      <repositoryKey>python</repositoryKey>
+      <key>S5145</key>
+      <priority>MEDIUM</priority>
+    </rule>
+
+    <!-- Insecure HTTP Methods -->
+    <rule>
+      <repositoryKey>python</repositoryKey>
+      <key>S5146</key>
+      <priority>MEDIUM</priority>
+    </rule>
+
+    <!-- Missing Security Headers -->
+    <rule>
+      <repositoryKey>python</repositoryKey>
+      <key>S5147</key>
+      <priority>MEDIUM</priority>
+    </rule>
+
+    <!-- Compliance Rules -->
+
+    <!-- SOX Compliance -->
+    <rule>
+      <repositoryKey>python</repositoryKey>
+      <key>S106</key>
+      <priority>INFO</priority>
+      <parameters>
+        <parameter>
+          <key>message</key>
+          <value>SOX Compliance: Audit trail required for data modifications</value>
+        </parameter>
+      </parameters>
+    </rule>
+
+    <!-- GDPR Compliance -->
+    <rule>
+      <repositoryKey>python</repositoryKey>
+      <key>S2068</key>
+      <priority>HIGH</priority>
+      <parameters>
+        <parameter>
+          <key>message</key>
+          <value>GDPR Compliance: Hardcoded personal data detected</value>
+        </parameter>
+      </parameters>
+    </rule>
+
+    <!-- PCI DSS Compliance -->
+    <rule>
+      <repositoryKey>python</repositoryKey>
+      <key>S5542</key>
+      <priority>CRITICAL</priority>
+      <parameters>
+        <parameter>
+          <key>message</key>
+          <value>PCI DSS Compliance: Weak encryption not allowed for payment data</value>
+        </parameter>
+      </parameters>
+    </rule>
+
+    <!-- HIPAA Compliance -->
+    <rule>
+      <repositoryKey>python</repositoryKey>
+      <key>S5144</key>
+      <priority>HIGH</priority>
+      <parameters>
+        <parameter>
+          <key>message</key>
+          <value>HIPAA Compliance: PHI data exposure risk detected</value>
+        </parameter>
+      </parameters>
+    </rule>
+
+  </rules>
+</profile>

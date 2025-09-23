@@ -1,0 +1,300 @@
+{
+  "info": {
+    "name": "Nova Forge Orchestrator",
+    "description": "Nova Forge is a comprehensive orchestration platform that manages tasks, connectors, and automated workflows. This collection provides complete API coverage for all endpoints.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "version": "1.0.0"
+  },
+  "item": [
+    {
+      "name": "Healthcheck",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/health",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "health"
+          ]
+        }
+      }
+    },
+    {
+      "name": "List Tasks",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/tasks",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "tasks"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Create Task",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/tasks",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "tasks"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"task_id\": \"example-task-001\",\n  \"description\": \"Example task for testing API\",\n  \"required_capabilities\": [\"build\", \"test\"],\n  \"metadata\": {\n    \"priority\": \"high\",\n    \"environment\": \"development\"\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Trigger Run",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/forge/runs",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "forge",
+            "runs"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"task_id\": \"example-task-001\",\n  \"description\": \"Trigger run for example task\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Get Latest Run",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/forge/tasks/example-task-001/runs/latest",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "forge",
+            "tasks",
+            "example-task-001",
+            "runs",
+            "latest"
+          ]
+        }
+      }
+    },
+    {
+      "name": "List Connectors",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/connectors",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "connectors"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Telemetry Stream",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/telemetry/stream",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "telemetry",
+            "stream"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Get Metrics",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/metrics",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "metrics"
+          ]
+        }
+      }
+    },
+    {
+      "name": "List Connector Runs",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/connectors/codex/runs",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "connectors",
+            "codex",
+            "runs"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Execute Connector",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/connectors/codex/execute",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "connectors",
+            "codex",
+            "execute"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"task_id\": \"connector-test-task\",\n  \"action\": \"build\",\n  \"objective\": \"Test connector execution\",\n  \"stage\": \"development\",\n  \"metadata\": {\n    \"test_mode\": true\n  },\n  \"context\": {\n    \"environment\": \"test\"\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Telemetry WebSocket",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Connection",
+            "value": "Upgrade"
+          },
+          {
+            "key": "Upgrade",
+            "value": "websocket"
+          },
+          {
+            "key": "Sec-WebSocket-Version",
+            "value": "13"
+          },
+          {
+            "key": "Sec-WebSocket-Key",
+            "value": "dGhlIHNhbXBsZSBub25jZQ=="
+          }
+        ],
+        "url": {
+          "raw": "ws://localhost:8000/telemetry/ws",
+          "protocol": "ws",
+          "host": [
+            "localhost"
+          ],
+          "port": "8000",
+          "path": [
+            "telemetry",
+            "ws"
+          ]
+        }
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8000",
+      "type": "string"
+    }
+  ]
+}

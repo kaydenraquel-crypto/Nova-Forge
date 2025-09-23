@@ -1,0 +1,546 @@
+# K6 Load Testing Infrastructure
+# Part of DEVOPS-002: Performance Monitoring Enhancement
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: k6-system
+  labels:
+    app.kubernetes.io/name: k6
+    app.kubernetes.io/component: load-testing
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: k6-test-scripts
+  namespace: k6-system
+  labels:
+    app.kubernetes.io/name: k6
+data:
+  api-load-test.js: |
+    import http from 'k6/http';
+    import { check, sleep } from 'k6';
+    import { Rate, Trend, Counter } from 'k6/metrics';
+
+    // Custom metrics
+    const errorRate = new Rate('error_rate');
+    const responseTime = new Trend('response_time');
+    const requestCount = new Counter('request_count');
+
+    // Test configuration
+    export const options = {
+      stages: [
+        { duration: '2m', target: 10 },   // Ramp up
+        { duration: '5m', target: 50 },   // Stay at 50 users
+        { duration: '2m', target: 100 },  // Ramp to 100 users
+        { duration: '5m', target: 100 },  // Stay at 100 users
+        { duration: '2m', target: 0 },    // Ramp down
+      ],
+      thresholds: {
+        http_req_duration: ['p(95)<500'], // 95% of requests under 500ms
+        http_req_failed: ['rate<0.1'],    // Error rate under 10%
+        error_rate: ['rate<0.1'],
+      },
+    };
+
+    const BASE_URL = __ENV.BASE_URL || 'http://nova-forge-api.nova-forge.svc.cluster.local';
+
+    export default function() {
+      // Health check endpoint
+      let response = http.get(`${BASE_URL}/health`);
+
+      check(response, {
+        'health check status is 200': (r) => r.status === 200,
+        'health check response time < 200ms': (r) => r.timings.duration < 200,
+      });
+
+      errorRate.add(response.status !== 200);
+      responseTime.add(response.timings.duration);
+      requestCount.add(1);
+
+      sleep(1);
+
+      // API endpoints testing
+      const endpoints = [
+        '/api/v1/tasks',
+        '/api/v1/agents',
+        '/api/v1/metrics',
+        '/api/v1/health',
+      ];
+
+      const endpoint = endpoints[Math.floor(Math.random() * endpoints.length)];
+      response = http.get(`${BASE_URL}${endpoint}`, {
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': 'k6-load-test',
+        },
+      });
+
+      check(response, {
+        'API status is 200': (r) => r.status === 200,
+        'API response time < 1000ms': (r) => r.timings.duration < 1000,
+        'API response has data': (r) => r.body.length > 0,
+      });
+
+      errorRate.add(response.status !== 200);
+      responseTime.add(response.timings.duration);
+      requestCount.add(1);
+
+      sleep(Math.random() * 3);
+    }
+
+  database-stress-test.js: |
+    import http from 'k6/http';
+    import { check, sleep } from 'k6';
+    import { Rate, Trend } from 'k6/metrics';
+
+    const errorRate = new Rate('db_error_rate');
+    const dbResponseTime = new Trend('db_response_time');
+
+    export const options = {
+      stages: [
+        { duration: '1m', target: 20 },
+        { duration: '3m', target: 20 },
+        { duration: '1m', target: 0 },
+      ],
+      thresholds: {
+        http_req_duration: ['p(90)<2000'],
+        db_error_rate: ['rate<0.05'],
+      },
+    };
+
+    const BASE_URL = __ENV.BASE_URL || 'http://nova-forge-api.nova-forge.svc.cluster.local';
+
+    export default function() {
+      // Database-intensive operations
+      const dbOperations = [
+        '/api/v1/tasks/search',
+        '/api/v1/tasks/analytics',
+        '/api/v1/agents/performance',
+        '/api/v1/metrics/history',
+      ];
+
+      const operation = dbOperations[Math.floor(Math.random() * dbOperations.length)];
+
+      const response = http.post(`${BASE_URL}${operation}`, JSON.stringify({
+        query: 'performance test',
+        limit: 100,
+        offset: Math.floor(Math.random() * 1000),
+      }), {
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      });
+
+      check(response, {
+        'DB operation successful': (r) => r.status === 200,
+        'DB response time acceptable': (r) => r.timings.duration < 2000,
+      });
+
+      errorRate.add(response.status !== 200);
+      dbResponseTime.add(response.timings.duration);
+
+      sleep(1);
+    }
+
+  spike-test.js: |
+    import http from 'k6/http';
+    import { check } from 'k6';
+    import { Rate } from 'k6/metrics';
+
+    const errorRate = new Rate('spike_error_rate');
+
+    export const options = {
+      stages: [
+        { duration: '10s', target: 100 },  // Fast ramp-up
+        { duration: '30s', target: 100 },  // Stay at peak
+        { duration: '10s', target: 0 },    // Fast ramp-down
+      ],
+      thresholds: {
+        http_req_duration: ['p(99)<3000'],
+        spike_error_rate: ['rate<0.15'],
+      },
+    };
+
+    const BASE_URL = __ENV.BASE_URL || 'http://nova-forge-api.nova-forge.svc.cluster.local';
+
+    export default function() {
+      const response = http.get(`${BASE_URL}/api/v1/health`);
+
+      check(response, {
+        'spike test - status is 200': (r) => r.status === 200,
+        'spike test - response time OK': (r) => r.timings.duration < 3000,
+      });
+
+      errorRate.add(response.status !== 200);
+    }
+
+  endurance-test.js: |
+    import http from 'k6/http';
+    import { check, sleep } from 'k6';
+    import { Rate, Trend } from 'k6/metrics';
+
+    const errorRate = new Rate('endurance_error_rate');
+    const memoryLeakIndicator = new Trend('response_size_trend');
+
+    export const options = {
+      stages: [
+        { duration: '2m', target: 50 },
+        { duration: '30m', target: 50 },  // Long duration test
+        { duration: '2m', target: 0 },
+      ],
+      thresholds: {
+        http_req_duration: ['p(95)<1000'],
+        endurance_error_rate: ['rate<0.05'],
+      },
+    };
+
+    const BASE_URL = __ENV.BASE_URL || 'http://nova-forge-api.nova-forge.svc.cluster.local';
+
+    export default function() {
+      const response = http.get(`${BASE_URL}/api/v1/tasks`);
+
+      check(response, {
+        'endurance - status is 200': (r) => r.status === 200,
+        'endurance - consistent performance': (r) => r.timings.duration < 1000,
+      });
+
+      // Track response size to detect memory leaks
+      memoryLeakIndicator.add(response.body.length);
+      errorRate.add(response.status !== 200);
+
+      sleep(2);
+    }
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: k6-test-config
+  namespace: k6-system
+  labels:
+    app.kubernetes.io/name: k6
+data:
+  config.json: |
+    {
+      "scenarios": {
+        "api_load_test": {
+          "script": "/scripts/api-load-test.js",
+          "schedule": "0 0 * * 1-5",
+          "description": "Daily API load testing"
+        },
+        "database_stress": {
+          "script": "/scripts/database-stress-test.js",
+          "schedule": "0 2 * * *",
+          "description": "Daily database stress testing"
+        },
+        "spike_test": {
+          "script": "/scripts/spike-test.js",
+          "schedule": "0 12 * * *",
+          "description": "Midday spike testing"
+        },
+        "endurance_test": {
+          "script": "/scripts/endurance-test.js",
+          "schedule": "0 0 * * 0",
+          "description": "Weekly endurance testing"
+        }
+      },
+      "environments": {
+        "development": {
+          "BASE_URL": "http://nova-forge-api.nova-forge-dev.svc.cluster.local"
+        },
+        "staging": {
+          "BASE_URL": "http://nova-forge-api.nova-forge-staging.svc.cluster.local"
+        },
+        "production": {
+          "BASE_URL": "http://nova-forge-api.nova-forge-prod.svc.cluster.local"
+        }
+      },
+      "thresholds": {
+        "error_rate_threshold": 0.1,
+        "response_time_p95": 500,
+        "response_time_p99": 1000
+      }
+    }
+
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: k6-api-load-test
+  namespace: k6-system
+  labels:
+    app.kubernetes.io/name: k6-load-test
+    test-type: api-load
+spec:
+  schedule: "0 0 * * 1-5"  # Daily at midnight, Monday through Friday
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: k6-load-test
+            test-type: api-load
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: k6
+            image: grafana/k6:0.47.0
+            command: ['k6', 'run', '--out', 'prometheus=http://prometheus.nova-forge-monitoring.svc.cluster.local:9090/api/v1/write', '/scripts/api-load-test.js']
+            env:
+            - name: BASE_URL
+              value: "http://nova-forge-api.nova-forge.svc.cluster.local"
+            - name: K6_PROMETHEUS_RW_SERVER_URL
+              value: "http://prometheus.nova-forge-monitoring.svc.cluster.local:9090/api/v1/write"
+            resources:
+              requests:
+                memory: "256Mi"
+                cpu: "200m"
+              limits:
+                memory: "512Mi"
+                cpu: "500m"
+            volumeMounts:
+            - name: k6-scripts
+              mountPath: /scripts
+          volumes:
+          - name: k6-scripts
+            configMap:
+              name: k6-test-scripts
+
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: k6-database-stress-test
+  namespace: k6-system
+  labels:
+    app.kubernetes.io/name: k6-stress-test
+    test-type: database-stress
+spec:
+  schedule: "0 2 * * *"  # Daily at 2 AM
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: k6-stress-test
+            test-type: database-stress
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: k6
+            image: grafana/k6:0.47.0
+            command: ['k6', 'run', '--out', 'prometheus=http://prometheus.nova-forge-monitoring.svc.cluster.local:9090/api/v1/write', '/scripts/database-stress-test.js']
+            env:
+            - name: BASE_URL
+              value: "http://nova-forge-api.nova-forge.svc.cluster.local"
+            resources:
+              requests:
+                memory: "256Mi"
+                cpu: "200m"
+              limits:
+                memory: "512Mi"
+                cpu: "500m"
+            volumeMounts:
+            - name: k6-scripts
+              mountPath: /scripts
+          volumes:
+          - name: k6-scripts
+            configMap:
+              name: k6-test-scripts
+
+---
+# K6 Operator for advanced test management
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: k6-operator
+  namespace: k6-system
+  labels:
+    app.kubernetes.io/name: k6-operator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: k6-operator
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: k6-operator
+    spec:
+      serviceAccountName: k6-operator
+      containers:
+      - name: k6-operator
+        image: grafana/k6-operator:0.0.14
+        command:
+        - /manager
+        args:
+        - --leader-elect
+        env:
+        - name: WATCH_NAMESPACE
+          value: ""
+        resources:
+          requests:
+            memory: "64Mi"
+            cpu: "50m"
+          limits:
+            memory: "128Mi"
+            cpu: "100m"
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: k6-operator
+  namespace: k6-system
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: k6-operator
+rules:
+- apiGroups: [""]
+  resources: ["pods", "services", "configmaps", "secrets"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: ["batch"]
+  resources: ["jobs"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: ["k6.io"]
+  resources: ["k6s"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: k6-operator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: k6-operator
+subjects:
+- kind: ServiceAccount
+  name: k6-operator
+  namespace: k6-system
+
+---
+# K6 Test Result Collector
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: k6-result-collector
+  namespace: k6-system
+  labels:
+    app.kubernetes.io/name: k6-result-collector
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: k6-result-collector
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: k6-result-collector
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+    spec:
+      containers:
+      - name: result-collector
+        image: nginx:alpine
+        ports:
+        - containerPort: 80
+          name: http
+        - containerPort: 8080
+          name: metrics
+        volumeMounts:
+        - name: nginx-config
+          mountPath: /etc/nginx/nginx.conf
+          subPath: nginx.conf
+        - name: test-results
+          mountPath: /usr/share/nginx/html/results
+        resources:
+          requests:
+            memory: "64Mi"
+            cpu: "50m"
+          limits:
+            memory: "128Mi"
+            cpu: "100m"
+      volumes:
+      - name: nginx-config
+        configMap:
+          name: k6-nginx-config
+      - name: test-results
+        emptyDir: {}
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: k6-nginx-config
+  namespace: k6-system
+data:
+  nginx.conf: |
+    events {
+        worker_connections 1024;
+    }
+
+    http {
+        include       /etc/nginx/mime.types;
+        default_type  application/octet-stream;
+
+        server {
+            listen 80;
+            server_name localhost;
+
+            location / {
+                root /usr/share/nginx/html/results;
+                index index.html;
+                autoindex on;
+            }
+
+            location /health {
+                access_log off;
+                return 200 "healthy\n";
+                add_header Content-Type text/plain;
+            }
+        }
+
+        server {
+            listen 8080;
+            server_name localhost;
+
+            location /metrics {
+                stub_status on;
+                access_log off;
+            }
+        }
+    }
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: k6-result-collector
+  namespace: k6-system
+  labels:
+    app.kubernetes.io/name: k6-result-collector
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "8080"
+spec:
+  type: ClusterIP
+  ports:
+  - port: 80
+    targetPort: 80
+    name: http
+  - port: 8080
+    targetPort: 8080
+    name: metrics
+  selector:
+    app.kubernetes.io/name: k6-result-collector

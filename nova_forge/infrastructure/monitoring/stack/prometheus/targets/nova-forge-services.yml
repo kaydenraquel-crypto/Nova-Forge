@@ -1,0 +1,204 @@
+# Nova Forge Monitoring Stack - Service Discovery Targets
+# Static targets for Nova Forge services and infrastructure components
+
+# Nova Forge Application Services
+- targets:
+    - nova-forge-backend-1:8080
+    - nova-forge-backend-2:8080
+    - nova-forge-backend-3:8080
+  labels:
+    job: nova-forge-backend
+    environment: production
+    service: backend
+    team: platform
+
+- targets:
+    - nova-forge-frontend-1:3000
+    - nova-forge-frontend-2:3000
+  labels:
+    job: nova-forge-frontend
+    environment: production
+    service: frontend
+    team: platform
+
+# Trading Agents
+- targets:
+    - trading-agent-1:9090
+    - trading-agent-2:9090
+    - trading-agent-3:9090
+    - trading-agent-4:9090
+    - trading-agent-5:9090
+  labels:
+    job: nova-forge-trading-agents
+    environment: production
+    service: trading
+    team: trading
+
+# Market Data Services
+- targets:
+    - market-data-service-1:8081
+    - market-data-service-2:8081
+  labels:
+    job: nova-forge-market-data
+    environment: production
+    service: market-data
+    team: platform
+
+# Risk Management Service
+- targets:
+    - risk-management-service:8082
+  labels:
+    job: nova-forge-risk-management
+    environment: production
+    service: risk-management
+    team: trading
+
+# Portfolio Service
+- targets:
+    - portfolio-service-1:8083
+    - portfolio-service-2:8083
+  labels:
+    job: nova-forge-portfolio
+    environment: production
+    service: portfolio
+    team: trading
+
+# Database Exporters
+- targets:
+    - postgres-exporter:9187
+  labels:
+    job: postgres-exporter
+    environment: production
+    service: database
+    team: platform
+
+- targets:
+    - redis-exporter:9121
+  labels:
+    job: redis-exporter
+    environment: production
+    service: cache
+    team: platform
+
+# Infrastructure Services
+- targets:
+    - nginx-ingress-controller:10254
+  labels:
+    job: nginx-ingress
+    environment: production
+    service: ingress
+    team: platform
+
+- targets:
+    - node-exporter-1:9100
+    - node-exporter-2:9100
+    - node-exporter-3:9100
+  labels:
+    job: node-exporter
+    environment: production
+    service: infrastructure
+    team: platform
+
+# Monitoring Stack Components
+- targets:
+    - alertmanager:9093
+  labels:
+    job: alertmanager
+    environment: production
+    service: monitoring
+    team: platform
+
+- targets:
+    - grafana:3000
+  labels:
+    job: grafana
+    environment: production
+    service: monitoring
+    team: platform
+
+- targets:
+    - jaeger-collector:14268
+  labels:
+    job: jaeger-collector
+    environment: production
+    service: tracing
+    team: platform
+
+- targets:
+    - loki:3100
+  labels:
+    job: loki
+    environment: production
+    service: logging
+    team: platform
+
+# External Services for Blackbox Monitoring
+- targets:
+    - https://app.novaforge.dev
+    - https://api.novaforge.dev/health
+    - https://grafana.novaforge.dev
+  labels:
+    job: blackbox-external
+    environment: production
+    service: external
+    team: platform
+
+# Message Queue Services
+- targets:
+    - rabbitmq-exporter:9419
+  labels:
+    job: rabbitmq-exporter
+    environment: production
+    service: messaging
+    team: platform
+
+- targets:
+    - kafka-exporter:9308
+  labels:
+    job: kafka-exporter
+    environment: production
+    service: messaging
+    team: platform
+
+# Cloud Provider Metrics
+- targets:
+    - cloudwatch-exporter:9106
+  labels:
+    job: cloudwatch-exporter
+    environment: production
+    service: cloud
+    team: platform
+
+# Custom Nova Forge Metrics Endpoints
+- targets:
+    - metrics-aggregator:9200
+  labels:
+    job: nova-forge-metrics-aggregator
+    environment: production
+    service: metrics
+    team: platform
+
+- targets:
+    - audit-service:8084
+  labels:
+    job: nova-forge-audit
+    environment: production
+    service: audit
+    team: platform
+
+# AI/ML Model Services
+- targets:
+    - ml-prediction-service:8085
+  labels:
+    job: nova-forge-ml-prediction
+    environment: production
+    service: ml
+    team: ai
+
+- targets:
+    - sentiment-analysis-service:8086
+  labels:
+    job: nova-forge-sentiment-analysis
+    environment: production
+    service: ml
+    team: ai

@@ -1,0 +1,874 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: owasp-zap-scanner
+  namespace: nova-forge-security
+  labels:
+    app: owasp-zap-scanner
+    component: security-scanning
+    layer: infrastructure
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: owasp-zap-scanner
+  template:
+    metadata:
+      labels:
+        app: owasp-zap-scanner
+        component: security-scanning
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: owasp-zap-scanner
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: zap-scanner
+        image: ghcr.io/zaproxy/zaproxy:stable
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: zap-proxy
+          protocol: TCP
+        - containerPort: 8090
+          name: zap-api
+          protocol: TCP
+        env:
+        - name: ZAP_PORT
+          value: "8080"
+        - name: ZAP_API_PORT
+          value: "8090"
+        - name: ZAP_DAEMON
+          value: "true"
+        - name: ZAP_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: owasp-zap-secrets
+              key: api-key
+        - name: ZAP_CONFIG_DIR
+          value: "/zap/config"
+        - name: ZAP_DATA_DIR
+          value: "/zap/data"
+        - name: ZAP_LOG_LEVEL
+          value: "INFO"
+        - name: ZAP_PROXY_HOST
+          value: "0.0.0.0"
+        - name: ZAP_PROXY_PORT
+          value: "8080"
+        resources:
+          requests:
+            memory: "1Gi"
+            cpu: "500m"
+            ephemeral-storage: "1Gi"
+          limits:
+            memory: "4Gi"
+            cpu: "2000m"
+            ephemeral-storage: "10Gi"
+        livenessProbe:
+          httpGet:
+            path: /JSON/core/view/version/
+            port: zap-api
+            httpHeaders:
+            - name: X-ZAP-API-Key
+              value: "$(ZAP_API_KEY)"
+          initialDelaySeconds: 60
+          periodSeconds: 30
+          timeoutSeconds: 10
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /JSON/core/view/version/
+            port: zap-api
+            httpHeaders:
+            - name: X-ZAP-API-Key
+              value: "$(ZAP_API_KEY)"
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        volumeMounts:
+        - name: zap-config
+          mountPath: /zap/config
+        - name: zap-data
+          mountPath: /zap/data
+        - name: zap-scripts
+          mountPath: /zap/scripts
+          readOnly: true
+        - name: zap-policies
+          mountPath: /zap/policies
+          readOnly: true
+        - name: tmp-volume
+          mountPath: /tmp
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: false
+          capabilities:
+            drop:
+            - ALL
+        command:
+        - /zap/zap.sh
+        - -daemon
+        - -host
+        - "0.0.0.0"
+        - -port
+        - "8080"
+        - -config
+        - api.addrs.addr.name=.*
+        - -config
+        - api.addrs.addr.regex=true
+        - -config
+        - api.key=$(ZAP_API_KEY)
+        - -config
+        - database.newsessionprompt=false
+        - -config
+        - database.recover=false
+        - -config
+        - scanner.attackOnStart=true
+        - -config
+        - view.mode=attack
+      - name: zap-controller
+        image: nova-forge/zap-controller:v1.0
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 9000
+          name: controller
+          protocol: TCP
+        env:
+        - name: ZAP_API_URL
+          value: "http://localhost:8090"
+        - name: ZAP_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: owasp-zap-secrets
+              key: api-key
+        - name: REDIS_URL
+          valueFrom:
+            secretKeyRef:
+              name: owasp-zap-secrets
+              key: redis-url
+        - name: RESULTS_WEBHOOK_URL
+          valueFrom:
+            secretKeyRef:
+              name: owasp-zap-secrets
+              key: webhook-url
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "100m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: controller-cache
+          mountPath: /app/cache
+      volumes:
+      - name: zap-config
+        persistentVolumeClaim:
+          claimName: zap-config-pvc
+      - name: zap-data
+        persistentVolumeClaim:
+          claimName: zap-data-pvc
+      - name: zap-scripts
+        configMap:
+          name: zap-scripts-config
+      - name: zap-policies
+        configMap:
+          name: zap-policies-config
+      - name: tmp-volume
+        emptyDir:
+          sizeLimit: 1Gi
+      - name: controller-cache
+        emptyDir:
+          sizeLimit: 256Mi
+      nodeSelector:
+        workload-type: security-scanning
+      tolerations:
+      - key: "security-workload"
+        operator: "Equal"
+        value: "true"
+        effect: "NoSchedule"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: trivy-scanner
+  namespace: nova-forge-security
+  labels:
+    app: trivy-scanner
+    component: security-scanning
+    layer: infrastructure
+spec:
+  replicas: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: trivy-scanner
+  template:
+    metadata:
+      labels:
+        app: trivy-scanner
+        component: security-scanning
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: trivy-scanner
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+      - name: trivy-db-update
+        image: aquasec/trivy:latest
+        imagePullPolicy: Always
+        command:
+        - trivy
+        - image
+        - --download-db-only
+        - --cache-dir
+        - /trivy-cache
+        volumeMounts:
+        - name: trivy-cache
+          mountPath: /trivy-cache
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+      containers:
+      - name: trivy-server
+        image: aquasec/trivy:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        env:
+        - name: TRIVY_LISTEN
+          value: "0.0.0.0:8080"
+        - name: TRIVY_CACHE_DIR
+          value: "/trivy-cache"
+        - name: TRIVY_DB_REPOSITORY
+          value: "ghcr.io/aquasecurity/trivy-db"
+        - name: TRIVY_JAVA_DB_REPOSITORY
+          value: "ghcr.io/aquasecurity/trivy-java-db"
+        - name: TRIVY_DEBUG
+          value: "false"
+        - name: TRIVY_QUIET
+          value: "false"
+        - name: TRIVY_NO_PROGRESS
+          value: "true"
+        - name: TRIVY_SERVER_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: trivy-secrets
+              key: server-token
+        resources:
+          requests:
+            memory: "1Gi"
+            cpu: "500m"
+            ephemeral-storage: "2Gi"
+          limits:
+            memory: "4Gi"
+            cpu: "2000m"
+            ephemeral-storage: "20Gi"
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: http
+          initialDelaySeconds: 60
+          periodSeconds: 30
+          timeoutSeconds: 10
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: http
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        startupProbe:
+          httpGet:
+            path: /healthz
+            port: http
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 18
+        volumeMounts:
+        - name: trivy-cache
+          mountPath: /trivy-cache
+        - name: tmp-volume
+          mountPath: /tmp
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        command:
+        - trivy
+        - server
+        - --listen
+        - "0.0.0.0:8080"
+        - --cache-dir
+        - "/trivy-cache"
+        - --token
+        - "$(TRIVY_SERVER_TOKEN)"
+      - name: trivy-controller
+        image: nova-forge/trivy-controller:v1.0
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 9000
+          name: controller
+          protocol: TCP
+        env:
+        - name: TRIVY_SERVER_URL
+          value: "http://localhost:8080"
+        - name: TRIVY_SERVER_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: trivy-secrets
+              key: server-token
+        - name: REDIS_URL
+          valueFrom:
+            secretKeyRef:
+              name: trivy-secrets
+              key: redis-url
+        - name: RESULTS_WEBHOOK_URL
+          valueFrom:
+            secretKeyRef:
+              name: trivy-secrets
+              key: webhook-url
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "100m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: controller-cache
+          mountPath: /app/cache
+      volumes:
+      - name: trivy-cache
+        persistentVolumeClaim:
+          claimName: trivy-cache-pvc
+      - name: tmp-volume
+        emptyDir:
+          sizeLimit: 1Gi
+      - name: controller-cache
+        emptyDir:
+          sizeLimit: 256Mi
+      nodeSelector:
+        workload-type: security-scanning
+      tolerations:
+      - key: "security-workload"
+        operator: "Equal"
+        value: "true"
+        effect: "NoSchedule"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: owasp-zap-service
+  namespace: nova-forge-security
+  labels:
+    app: owasp-zap-scanner
+    component: security-scanning
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "8090"
+spec:
+  selector:
+    app: owasp-zap-scanner
+  ports:
+  - name: zap-proxy
+    port: 8080
+    targetPort: 8080
+    protocol: TCP
+  - name: zap-api
+    port: 8090
+    targetPort: 8090
+    protocol: TCP
+  - name: controller
+    port: 9000
+    targetPort: 9000
+    protocol: TCP
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: trivy-service
+  namespace: nova-forge-security
+  labels:
+    app: trivy-scanner
+    component: security-scanning
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "8080"
+spec:
+  selector:
+    app: trivy-scanner
+  ports:
+  - name: http
+    port: 8080
+    targetPort: 8080
+    protocol: TCP
+  - name: controller
+    port: 9000
+    targetPort: 9000
+    protocol: TCP
+  type: ClusterIP
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: owasp-zap-scanner
+  namespace: nova-forge-security
+  labels:
+    app: owasp-zap-scanner
+    component: security-scanning
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: trivy-scanner
+  namespace: nova-forge-security
+  labels:
+    app: trivy-scanner
+    component: security-scanning
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: zap-config-pvc
+  namespace: nova-forge-security
+  labels:
+    app: owasp-zap-scanner
+    component: security-scanning
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+  storageClassName: fast-ssd
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: zap-data-pvc
+  namespace: nova-forge-security
+  labels:
+    app: owasp-zap-scanner
+    component: security-scanning
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 20Gi
+  storageClassName: fast-ssd
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: trivy-cache-pvc
+  namespace: nova-forge-security
+  labels:
+    app: trivy-scanner
+    component: security-scanning
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi
+  storageClassName: fast-ssd
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: owasp-zap-secrets
+  namespace: nova-forge-security
+  labels:
+    app: owasp-zap-scanner
+    component: security-scanning
+type: Opaque
+data:
+  api-key: Tm92YUZvcmdlWmFwQXBpS2V5MTIz  # NovaForgeZapApiKey123
+  redis-url: cmVkaXM6Ly9yZWRpcy1zZXJ2aWNlOjYzNzkvMA==  # redis://redis-service:6379/0
+  webhook-url: aHR0cDovL3dlYmhvb2stc2VydmljZS9zZWN1cml0eS1yZXN1bHRz  # http://webhook-service/security-results
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: trivy-secrets
+  namespace: nova-forge-security
+  labels:
+    app: trivy-scanner
+    component: security-scanning
+type: Opaque
+data:
+  server-token: Tm92YUZvcmdlVHJpdnlTZXJ2ZXJUb2tlbjEyMw==  # NovaForgeTrivyServerToken123
+  redis-url: cmVkaXM6Ly9yZWRpcy1zZXJ2aWNlOjYzNzkvMA==  # redis://redis-service:6379/0
+  webhook-url: aHR0cDovL3dlYmhvb2stc2VydmljZS9zZWN1cml0eS1yZXN1bHRz  # http://webhook-service/security-results
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: zap-scripts-config
+  namespace: nova-forge-security
+  labels:
+    app: owasp-zap-scanner
+    component: security-scanning
+data:
+  auth-script.js: |
+    // ZAP Authentication Script for Nova Forge
+    var HttpRequestHeader = Java.type('org.parosproxy.paros.network.HttpRequestHeader');
+    var HttpMessage = Java.type('org.parosproxy.paros.network.HttpMessage');
+    var URI = Java.type('org.apache.commons.httpclient.URI');
+
+    function authenticate(helper, paramsValues, credentials) {
+        var loginUrl = paramsValues.get("loginUrl");
+        var username = credentials.getParam("username");
+        var password = credentials.getParam("password");
+
+        // Custom authentication logic for Nova Forge
+        var authMsg = helper.prepareMessage();
+        var requestUri = new URI(loginUrl, false);
+        var requestMethod = HttpRequestHeader.POST;
+        authMsg.getRequestHeader().setURI(requestUri);
+        authMsg.getRequestHeader().setMethod(requestMethod);
+        authMsg.getRequestHeader().setHeader("Content-Type", "application/json");
+
+        var authData = JSON.stringify({
+            "username": username,
+            "password": password
+        });
+        authMsg.getRequestBody().setBody(authData);
+
+        helper.sendAndReceive(authMsg);
+
+        return authMsg;
+    }
+
+    function getRequiredParamsNames() {
+        return ["loginUrl"];
+    }
+
+    function getCredentialsParamsNames() {
+        return ["username", "password"];
+    }
+
+  scan-script.py: |
+    #!/usr/bin/env python3
+    """
+    Advanced ZAP Scanning Script for Nova Forge
+    """
+    import json
+    import time
+    import requests
+    from zapv2 import ZAPv2
+
+    class NovaForgeScan:
+        def __init__(self, target_url, api_key):
+            self.target_url = target_url
+            self.zap = ZAPv2(apikey=api_key)
+
+        def passive_scan(self):
+            """Perform passive scan"""
+            print(f"Starting passive scan for {self.target_url}")
+            self.zap.urlopen(self.target_url)
+            time.sleep(2)
+
+            while int(self.zap.pscan.records_to_scan) > 0:
+                print(f"Passive scan progress: {self.zap.pscan.records_to_scan} URLs remaining")
+                time.sleep(5)
+
+        def active_scan(self):
+            """Perform active scan"""
+            print(f"Starting active scan for {self.target_url}")
+            scan_id = self.zap.ascan.scan(self.target_url)
+
+            while int(self.zap.ascan.status(scan_id)) < 100:
+                progress = self.zap.ascan.status(scan_id)
+                print(f"Active scan progress: {progress}%")
+                time.sleep(10)
+
+        def spider_scan(self):
+            """Perform spider scan"""
+            print(f"Starting spider scan for {self.target_url}")
+            scan_id = self.zap.spider.scan(self.target_url)
+
+            while int(self.zap.spider.status(scan_id)) < 100:
+                progress = self.zap.spider.status(scan_id)
+                print(f"Spider scan progress: {progress}%")
+                time.sleep(5)
+
+        def get_results(self):
+            """Get scan results"""
+            alerts = self.zap.core.alerts()
+            return {
+                'target': self.target_url,
+                'alerts': alerts,
+                'summary': {
+                    'high': len([a for a in alerts if a['risk'] == 'High']),
+                    'medium': len([a for a in alerts if a['risk'] == 'Medium']),
+                    'low': len([a for a in alerts if a['risk'] == 'Low']),
+                    'info': len([a for a in alerts if a['risk'] == 'Informational'])
+                }
+            }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: zap-policies-config
+  namespace: nova-forge-security
+  labels:
+    app: owasp-zap-scanner
+    component: security-scanning
+data:
+  nova-forge-policy.policy: |
+    # Nova Forge ZAP Scan Policy
+    # High-security scanning policy for enterprise applications
+
+    [scanner]
+    # Enable all scanners for comprehensive testing
+    enable=true
+    strength=insane
+    threshold=off
+
+    [passive-scanner.10010]
+    # Cookie No HttpOnly Flag
+    enabled=true
+
+    [passive-scanner.10011]
+    # Cookie Without Secure Flag
+    enabled=true
+
+    [passive-scanner.10015]
+    # Incomplete or No Cache-control and Pragma HTTP Header Set
+    enabled=true
+
+    [passive-scanner.10017]
+    # Cross-Domain JavaScript Source File Inclusion
+    enabled=true
+
+    [passive-scanner.10020]
+    # X-Frame-Options Header Not Set
+    enabled=true
+
+    [passive-scanner.10021]
+    # X-Content-Type-Options Header Missing
+    enabled=true
+
+    [passive-scanner.10023]
+    # Information Disclosure - Debug Error Messages
+    enabled=true
+
+    [passive-scanner.10024]
+    # Information Disclosure - Sensitive Information in URL
+    enabled=true
+
+    [passive-scanner.10025]
+    # Information Disclosure - Sensitive Information in HTTP Referrer Header
+    enabled=true
+
+    [passive-scanner.10026]
+    # HTTP Parameter Override
+    enabled=true
+
+    [passive-scanner.10027]
+    # Information Disclosure - Suspicious Comments
+    enabled=true
+
+    [active-scanner.40003]
+    # CRLF Injection
+    enabled=true
+    strength=insane
+
+    [active-scanner.40008]
+    # Parameter Tampering
+    enabled=true
+    strength=insane
+
+    [active-scanner.40009]
+    # Server Side Include
+    enabled=true
+    strength=insane
+
+    [active-scanner.40012]
+    # Cross Site Scripting (Reflected)
+    enabled=true
+    strength=insane
+
+    [active-scanner.40013]
+    # Session Fixation
+    enabled=true
+    strength=insane
+
+    [active-scanner.40014]
+    # Cross Site Scripting (Persistent)
+    enabled=true
+    strength=insane
+
+    [active-scanner.40016]
+    # Cross Site Scripting (Persistent) - Prime
+    enabled=true
+    strength=insane
+
+    [active-scanner.40017]
+    # Cross Site Scripting (Persistent) - Spider
+    enabled=true
+    strength=insane
+
+    [active-scanner.40018]
+    # SQL Injection
+    enabled=true
+    strength=insane
+
+    [active-scanner.40019]
+    # SQL Injection - MySQL
+    enabled=true
+    strength=insane
+
+    [active-scanner.40020]
+    # SQL Injection - Hypersonic SQL
+    enabled=true
+    strength=insane
+
+    [active-scanner.40021]
+    # SQL Injection - Oracle
+    enabled=true
+    strength=insane
+
+    [active-scanner.40022]
+    # SQL Injection - PostgreSQL
+    enabled=true
+    strength=insane
+
+    [active-scanner.90019]
+    # Code Injection
+    enabled=true
+    strength=insane
+
+    [active-scanner.90020]
+    # Command Injection
+    enabled=true
+    strength=insane
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: owasp-zap-hpa
+  namespace: nova-forge-security
+  labels:
+    app: owasp-zap-scanner
+    component: security-scanning
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: owasp-zap-scanner
+  minReplicas: 2
+  maxReplicas: 8
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 70
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 80
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: trivy-hpa
+  namespace: nova-forge-security
+  labels:
+    app: trivy-scanner
+    component: security-scanning
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: trivy-scanner
+  minReplicas: 3
+  maxReplicas: 10
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 70
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 80
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: security-scanners-monitor
+  namespace: nova-forge-security
+  labels:
+    component: security-scanning
+    prometheus: kube-prometheus
+spec:
+  selector:
+    matchLabels:
+      component: security-scanning
+  endpoints:
+  - port: zap-api
+    path: /JSON/core/view/stats/
+    interval: 30s
+    scrapeTimeout: 10s
+  - port: http
+    path: /metrics
+    interval: 30s
+    scrapeTimeout: 10s

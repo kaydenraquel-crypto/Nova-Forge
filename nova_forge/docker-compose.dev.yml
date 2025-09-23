@@ -1,0 +1,68 @@
+services:
+  # Development backend with hot reload
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: nova-forge-backend-dev
+    environment:
+      FORGE_ENV: development
+      FORGE_DATABASE_URL: sqlite:///./nova_forge.db
+      FORGE_REDIS_URL: redis://:nova_forge_redis@redis:6379/0
+      FORGE_SQL_ECHO: "true"
+      FORGE_LANGGRAPH_ENABLED: "false"
+      FORGE_ALLOW_MOCK_AGENTS: "true"
+      FORGE_USE_SIMULATED_CONNECTORS: "true"
+      FORGE_CONNECTOR_TIMEOUT_SECONDS: 300
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app/backend
+      - ./connectors:/app/connectors
+      - ./.env:/app/.env
+      - ./logs:/app/logs
+      - backend_dev_data:/app/data
+    depends_on:
+      - redis
+    command: ["uvicorn", "backend.forge_orchestrator.forge_orchestrator.app:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "/app/backend", "--reload-dir", "/app/connectors"]
+    restart: unless-stopped
+
+  # Development frontend with hot reload
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend.dev
+    container_name: nova-forge-frontend-dev
+    environment:
+      NODE_ENV: development
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./ui:/app
+      - /app/node_modules
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  # Redis for development
+  redis:
+    image: redis:7-alpine
+    container_name: nova-forge-redis-dev
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-nova_forge_redis}
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_dev_data:/data
+    restart: unless-stopped
+
+volumes:
+  backend_dev_data:
+    driver: local
+  redis_dev_data:
+    driver: local
+
+networks:
+  default:
+    name: nova-forge-dev-network

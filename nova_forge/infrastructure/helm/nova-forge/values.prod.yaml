@@ -1,0 +1,423 @@
+# Production environment values for nova-forge
+# This file overrides default values.yaml for production
+
+# Production uses 3+ replicas for HA
+replicaCount: 3
+
+# Production image settings
+image:
+  repository: nova-forge/orchestrator
+  tag: "1.0.0"  # Use specific version tags in prod
+  pullPolicy: IfNotPresent
+
+# Production configuration
+config:
+  logLevel: "WARNING"
+  
+  # CORS for production domains only
+  cors:
+    enabled: true
+    origins:
+      - "https://nova-forge.io"
+      - "https://app.nova-forge.io"
+      - "https://api.nova-forge.io"
+  
+  # Production JWT settings
+  jwt:
+    accessTokenExpireMinutes: 15
+    refreshTokenExpireDays: 30
+    # secretKey set via existingSecret
+  
+  # Strict rate limiting
+  rateLimit:
+    enabled: true
+    requests: 100
+    window: 60
+  
+  # Production orchestration settings
+  orchestration:
+    maxConcurrentTasks: 20
+    taskTimeout: 3600
+    retryAttempts: 3
+    retryDelay: 10
+  
+  # Production API configuration
+  agents:
+    claude:
+      enabled: true
+      maxTokens: 4000
+      # apiKey set via existingSecret
+    codex:
+      enabled: true
+      maxTokens: 8000
+      # apiKey set via existingSecret
+    gemini:
+      enabled: true
+      maxTokens: 4000
+      # apiKey set via existingSecret
+    cursor:
+      enabled: true
+      endpoint: "https://cursor-prod.nova-forge.io"
+    aider:
+      enabled: true
+      endpoint: "https://aider-prod.nova-forge.io"
+
+# Production resources
+resources:
+  limits:
+    cpu: 2000m
+    memory: 2Gi
+  requests:
+    cpu: 500m
+    memory: 512Mi
+
+# Production ingress
+ingress:
+  enabled: true
+  className: "nginx"
+  annotations:
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "50m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+    nginx.ingress.kubernetes.io/rate-limit: "100"
+    nginx.ingress.kubernetes.io/limit-rps: "10"
+    # WAF annotations
+    nginx.ingress.kubernetes.io/modsecurity-enabled: "true"
+    nginx.ingress.kubernetes.io/modsecurity-snippet: |
+      SecRuleEngine On
+      SecRequestBodyAccess On
+      SecResponseBodyAccess Off
+      SecRequestBodyLimit 52428800
+      SecRequestBodyNoFilesLimit 52428800
+  hosts:
+    - host: api.nova-forge.io
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: nova-forge-prod-tls
+      hosts:
+        - api.nova-forge.io
+
+# Production autoscaling
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 20
+  targetCPUUtilizationPercentage: 60
+  targetMemoryUtilizationPercentage: 70
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies:
+        - type: Percent
+          value: 10
+          periodSeconds: 60
+    scaleUp:
+      stabilizationWindowSeconds: 60
+      policies:
+        - type: Percent
+          value: 50
+          periodSeconds: 60
+
+# Production health checks
+livenessProbe:
+  initialDelaySeconds: 30
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 5
+
+readinessProbe:
+  initialDelaySeconds: 10
+  periodSeconds: 5
+  timeoutSeconds: 3
+  failureThreshold: 3
+
+startupProbe:
+  enabled: true
+  initialDelaySeconds: 0
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 30
+
+# PostgreSQL production settings
+postgresql:
+  enabled: true
+  auth:
+    database: "nova_forge"
+    username: "nova_prod"
+    existingSecret: "nova-forge-prod-db-secret"
+  primary:
+    persistence:
+      enabled: true
+      size: 100Gi
+      storageClass: "fast-ssd-encrypted"
+    resources:
+      limits:
+        cpu: 2000m
+        memory: 4Gi
+      requests:
+        cpu: 500m
+        memory: 1Gi
+  metrics:
+    enabled: true
+  backup:
+    enabled: true
+    cronjob:
+      schedule: "@daily"
+      storage:
+        size: 200Gi
+  replication:
+    enabled: true
+    readReplicas: 2
+
+# Redis production settings
+redis:
+  enabled: true
+  architecture: replication
+  auth:
+    enabled: true
+    existingSecret: "nova-forge-prod-redis-secret"
+  master:
+    persistence:
+      enabled: true
+      size: 50Gi
+      storageClass: "fast-ssd-encrypted"
+    resources:
+      limits:
+        cpu: 1000m
+        memory: 2Gi
+      requests:
+        cpu: 250m
+        memory: 512Mi
+  replica:
+    replicaCount: 2
+    persistence:
+      enabled: true
+      size: 50Gi
+    resources:
+      limits:
+        cpu: 500m
+        memory: 1Gi
+      requests:
+        cpu: 100m
+        memory: 256Mi
+  metrics:
+    enabled: true
+  sentinel:
+    enabled: true
+    masterSet: nova-forge-redis
+    quorum: 2
+
+# Production monitoring
+monitoring:
+  enabled: true
+  prometheus:
+    enabled: true
+    serviceMonitor:
+      enabled: true
+      interval: 15s
+      scrapeTimeout: 10s
+  grafana:
+    enabled: true
+    dashboards:
+      enabled: true
+  alerts:
+    enabled: true
+    rules:
+      - name: high-cpu-usage
+        expr: 'avg(rate(container_cpu_usage_seconds_total[5m])) > 0.8'
+        for: 5m
+        severity: warning
+      - name: high-memory-usage
+        expr: 'avg(container_memory_usage_bytes / container_spec_memory_limit_bytes) > 0.9'
+        for: 5m
+        severity: warning
+      - name: pod-restart
+        expr: 'rate(kube_pod_container_status_restarts_total[15m]) > 0'
+        for: 5m
+        severity: critical
+
+# Production tracing
+tracing:
+  enabled: true
+  jaeger:
+    agent:
+      host: "jaeger-agent.monitoring"
+      port: 6831
+  sampling:
+    type: "adaptive"
+    param: 0.001  # Start with 0.1% sampling
+    maxTracesPerSecond: 100
+
+# Production OpenTelemetry
+opentelemetry:
+  enabled: true
+  endpoint: "https://otel-collector.nova-forge.io:4317"
+  insecure: false
+  serviceName: "nova-forge-production"
+  exporters:
+    - jaeger
+    - prometheus
+    - cloudwatch
+
+# Production backups
+backup:
+  enabled: true
+  schedule: "0 2 * * *"  # 2 AM daily
+  retention: 30  # Keep 30 days
+  s3:
+    bucket: "nova-forge-prod-backups"
+    region: "us-east-1"
+    existingSecret: "nova-forge-prod-s3-secret"
+    encryption: true
+    versioning: true
+  snapshot:
+    enabled: true
+    schedule: "0 */6 * * *"  # Every 6 hours
+
+# Production features
+features:
+  saga: true
+  policy: true
+  mcp: true
+  langchain: true
+  audit: true
+  metrics: true
+
+# Production environment variables
+extraEnvVars:
+  - name: ENVIRONMENT
+    value: "production"
+  - name: LOG_FORMAT
+    value: "json"
+  - name: SENTRY_DSN
+    valueFrom:
+      secretKeyRef:
+        name: nova-forge-prod-secrets
+        key: sentry-dsn
+  - name: DD_AGENT_HOST
+    valueFrom:
+      fieldRef:
+        fieldPath: status.hostIP
+  - name: DD_TRACE_ENABLED
+    value: "true"
+
+# Production secrets
+secrets:
+  existingSecret: "nova-forge-prod-secrets"
+
+# Strict network policies
+networkPolicy:
+  enabled: true
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              name: nova-forge
+        - podSelector:
+            matchLabels:
+              app: nginx-ingress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              name: nova-forge
+      ports:
+        - protocol: TCP
+          port: 5432
+        - protocol: TCP
+          port: 6379
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: TCP
+          port: 443
+        - protocol: UDP
+          port: 53
+
+# Pod disruption budget
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 2
+
+# Priority class for production pods
+priorityClassName: "high-priority"
+
+# Production affinity rules
+affinity:
+  podAntiAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      - labelSelector:
+          matchExpressions:
+            - key: app.kubernetes.io/name
+              operator: In
+              values:
+                - nova-forge
+        topologyKey: kubernetes.io/hostname
+  nodeAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        preference:
+          matchExpressions:
+            - key: node-role.kubernetes.io/worker
+              operator: In
+              values:
+                - production
+
+# Topology spread for zone distribution
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: topology.kubernetes.io/zone
+    whenUnsatisfiable: DoNotSchedule
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/name: nova-forge
+
+# Service mesh configuration
+serviceMesh:
+  enabled: true
+  istio:
+    enabled: true
+    mtls:
+      mode: STRICT
+    trafficPolicy:
+      connectionPool:
+        tcp:
+          maxConnections: 100
+        http:
+          http1MaxPendingRequests: 100
+          http2MaxRequests: 100
+      outlierDetection:
+        consecutiveErrors: 5
+        interval: 30s
+        baseEjectionTime: 30s
+
+# Production security context
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  fsGroupChangePolicy: "OnRootMismatch"
+  seccompProfile:
+    type: RuntimeDefault
+  supplementalGroups:
+    - 1000
+
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault

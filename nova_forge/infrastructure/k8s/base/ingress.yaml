@@ -1,0 +1,172 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: nova-forge-ingress
+  namespace: nova-forge
+  labels:
+    app.kubernetes.io/name: nova-forge-api
+    app.kubernetes.io/instance: nova-forge
+    app.kubernetes.io/component: ingress
+  annotations:
+    # Nginx Ingress Controller annotations
+    nginx.ingress.kubernetes.io/rewrite-target: /
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "50m"
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "60"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    nginx.ingress.kubernetes.io/client-max-body-size: "50m"
+    
+    # Rate limiting
+    nginx.ingress.kubernetes.io/rate-limit-rpms: "100"
+    nginx.ingress.kubernetes.io/rate-limit-rps: "10"
+    
+    # Security headers
+    nginx.ingress.kubernetes.io/configuration-snippet: |
+      add_header X-Frame-Options DENY always;
+      add_header X-Content-Type-Options nosniff always;
+      add_header X-XSS-Protection "1; mode=block" always;
+      add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+      add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+    
+    # CORS handling for API endpoints
+    nginx.ingress.kubernetes.io/cors-allow-origin: "https://nova-forge.example.com,https://app.nova-forge.example.com"
+    nginx.ingress.kubernetes.io/cors-allow-methods: "GET, POST, PUT, DELETE, PATCH, OPTIONS"
+    nginx.ingress.kubernetes.io/cors-allow-headers: "DNT,User-Agent,X-Requested-With,If-Modified-Since,Cache-Control,Content-Type,Range,Authorization"
+    nginx.ingress.kubernetes.io/enable-cors: "true"
+    
+    # Certificate management
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    cert-manager.io/acme-challenge-type: http01
+    
+    # Load balancer configuration
+    nginx.ingress.kubernetes.io/upstream-hash-by: "$binary_remote_addr"
+    nginx.ingress.kubernetes.io/affinity: "cookie"
+    nginx.ingress.kubernetes.io/affinity-mode: "persistent"
+    
+    # WebSocket support
+    nginx.ingress.kubernetes.io/proxy-http-version: "1.1"
+    nginx.ingress.kubernetes.io/proxy-set-headers: "nova-forge/websocket-headers"
+spec:
+  ingressClassName: nginx
+  tls:
+  - hosts:
+    - api.nova-forge.example.com
+    - nova-forge.example.com
+    secretName: nova-forge-tls
+  rules:
+  - host: api.nova-forge.example.com
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: nova-forge-api
+            port:
+              number: 80
+      - path: /health
+        pathType: Prefix
+        backend:
+          service:
+            name: nova-forge-api-internal
+            port:
+              number: 8100
+      - path: /metrics
+        pathType: Prefix
+        backend:
+          service:
+            name: nova-forge-api-internal
+            port:
+              number: 9090
+  - host: nova-forge.example.com
+    http:
+      paths:
+      - path: /api
+        pathType: Prefix
+        backend:
+          service:
+            name: nova-forge-api
+            port:
+              number: 80
+      - path: /ws
+        pathType: Prefix
+        backend:
+          service:
+            name: nova-forge-api
+            port:
+              number: 80
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: websocket-headers
+  namespace: nova-forge
+  labels:
+    app.kubernetes.io/name: nova-forge-api
+    app.kubernetes.io/instance: nova-forge
+    app.kubernetes.io/component: websocket-config
+data:
+  Upgrade: $http_upgrade
+  Connection: $connection_upgrade
+  Host: $host
+  X-Real-IP: $remote_addr
+  X-Forwarded-For: $proxy_add_x_forwarded_for
+  X-Forwarded-Proto: $scheme
+  X-Forwarded-Port: $server_port
+---
+# Alternative Istio Gateway configuration (commented out)
+# apiVersion: networking.istio.io/v1beta1
+# kind: Gateway
+# metadata:
+#   name: nova-forge-gateway
+#   namespace: nova-forge
+# spec:
+#   selector:
+#     istio: ingressgateway
+#   servers:
+#   - port:
+#       number: 443
+#       name: https
+#       protocol: HTTPS
+#     tls:
+#       mode: SIMPLE
+#       credentialName: nova-forge-tls
+#     hosts:
+#     - api.nova-forge.example.com
+#     - nova-forge.example.com
+#   - port:
+#       number: 80
+#       name: http
+#       protocol: HTTP
+#     hosts:
+#     - api.nova-forge.example.com
+#     - nova-forge.example.com
+#     tls:
+#       httpsRedirect: true
+# ---
+# apiVersion: networking.istio.io/v1beta1
+# kind: VirtualService
+# metadata:
+#   name: nova-forge-vs
+#   namespace: nova-forge
+# spec:
+#   hosts:
+#   - api.nova-forge.example.com
+#   - nova-forge.example.com
+#   gateways:
+#   - nova-forge-gateway
+#   http:
+#   - match:
+#     - uri:
+#         prefix: /api
+#     route:
+#     - destination:
+#         host: nova-forge-api.nova-forge.svc.cluster.local
+#         port:
+#           number: 80
+#     timeout: 300s
+#     retries:
+#       attempts: 3
+#       perTryTimeout: 60s

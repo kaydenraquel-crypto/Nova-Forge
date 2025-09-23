@@ -1,0 +1,653 @@
+components:
+  schemas:
+    ConnectorAction:
+      description: High-level actions a connector can perform.
+      enum:
+      - build
+      - audit
+      - document
+      - analyze
+      title: ConnectorAction
+      type: string
+    ConnectorArtifact:
+      description: Artifact captured from connector execution (file, diff, log, etc.).
+      properties:
+        content:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Content
+        name:
+          title: Name
+          type: string
+        type:
+          title: Type
+          type: string
+        uri:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Uri
+      required:
+      - name
+      - type
+      title: ConnectorArtifact
+      type: object
+    ConnectorError:
+      description: Structured error metadata for failed connector runs.
+      properties:
+        code:
+          description: Machine-readable error identifier.
+          title: Code
+          type: string
+        details:
+          additionalProperties:
+            type: string
+          title: Details
+          type: object
+        message:
+          description: Human-readable summary of the error.
+          title: Message
+          type: string
+      required:
+      - code
+      - message
+      title: ConnectorError
+      type: object
+    ConnectorExecutePayload:
+      properties:
+        action:
+          allOf:
+          - $ref: '#/components/schemas/ConnectorAction'
+          default: build
+        context:
+          title: Context
+          type: object
+        metadata:
+          title: Metadata
+          type: object
+        objective:
+          default: Manual connector invocation.
+          title: Objective
+          type: string
+        stage:
+          default: manual
+          title: Stage
+          type: string
+        task_id:
+          title: Task Id
+          type: string
+      required:
+      - task_id
+      title: ConnectorExecutePayload
+      type: object
+    ConnectorResult:
+      description: Response payload returned by a connector.
+      properties:
+        artifacts:
+          items:
+            $ref: '#/components/schemas/ConnectorArtifact'
+          title: Artifacts
+          type: array
+        error:
+          anyOf:
+          - $ref: '#/components/schemas/ConnectorError'
+          - type: 'null'
+        log:
+          items:
+            type: string
+          title: Log
+          type: array
+        request_id:
+          title: Request Id
+          type: string
+        status:
+          $ref: '#/components/schemas/ConnectorStatus'
+        summary:
+          title: Summary
+          type: string
+        task_id:
+          title: Task Id
+          type: string
+      required:
+      - request_id
+      - task_id
+      - status
+      - summary
+      title: ConnectorResult
+      type: object
+    ConnectorRunRecord:
+      description: Serialized view of a connector execution.
+      properties:
+        action:
+          title: Action
+          type: string
+        artifacts:
+          items:
+            type: object
+          title: Artifacts
+          type: array
+        connector_name:
+          title: Connector Name
+          type: string
+        created_at:
+          format: date-time
+          title: Created At
+          type: string
+        id:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Id
+        log:
+          items:
+            type: string
+          title: Log
+          type: array
+        objective:
+          title: Objective
+          type: string
+        request_id:
+          title: Request Id
+          type: string
+        stage:
+          title: Stage
+          type: string
+        status:
+          title: Status
+          type: string
+        summary:
+          title: Summary
+          type: string
+        task_id:
+          title: Task Id
+          type: string
+      required:
+      - id
+      - task_id
+      - connector_name
+      - stage
+      - action
+      - request_id
+      - status
+      - summary
+      - objective
+      - created_at
+      title: ConnectorRunRecord
+      type: object
+    ConnectorStatus:
+      description: Outcome state reported by connector executions.
+      enum:
+      - success
+      - failed
+      - cancelled
+      title: ConnectorStatus
+      type: string
+    ForgeRun:
+      description: Result of executing a planner ? builder loop.
+      properties:
+        build_summary:
+          title: Build Summary
+          type: string
+        log:
+          items:
+            type: string
+          title: Log
+          type: array
+        plan:
+          title: Plan
+          type: string
+        run_id:
+          title: Run Id
+          type: string
+        status:
+          $ref: '#/components/schemas/TaskStatus'
+        task_id:
+          title: Task Id
+          type: string
+      required:
+      - run_id
+      - task_id
+      - plan
+      - build_summary
+      - log
+      - status
+      title: ForgeRun
+      type: object
+    ForgeRunRequest:
+      description: Request payload to trigger a Forge run for an existing or ad-hoc
+        task.
+      properties:
+        description:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Description
+        task_id:
+          title: Task Id
+          type: string
+      required:
+      - task_id
+      title: ForgeRunRequest
+      type: object
+    HTTPValidationError:
+      properties:
+        detail:
+          items:
+            $ref: '#/components/schemas/ValidationError'
+          title: Detail
+          type: array
+      title: HTTPValidationError
+      type: object
+    HealthResponse:
+      description: Simple health probe response.
+      properties:
+        status:
+          default: ok
+          title: Status
+          type: string
+        version:
+          default: 0.1.0
+          title: Version
+          type: string
+      title: HealthResponse
+      type: object
+    Task:
+      description: Task representation persisted in the store.
+      properties:
+        description:
+          title: Description
+          type: string
+        last_run_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Last Run Id
+        metadata:
+          title: Metadata
+          type: object
+        required_capabilities:
+          items:
+            type: string
+          title: Required Capabilities
+          type: array
+        status:
+          allOf:
+          - $ref: '#/components/schemas/TaskStatus'
+          default: pending
+        task_id:
+          description: Stable identifier used to resume runs.
+          title: Task Id
+          type: string
+      required:
+      - task_id
+      - description
+      title: Task
+      type: object
+    TaskCreate:
+      description: Incoming payload when a new task is registered with Nova Forge.
+      properties:
+        description:
+          title: Description
+          type: string
+        metadata:
+          title: Metadata
+          type: object
+        required_capabilities:
+          items:
+            type: string
+          title: Required Capabilities
+          type: array
+        task_id:
+          description: Stable identifier used to resume runs.
+          title: Task Id
+          type: string
+      required:
+      - task_id
+      - description
+      title: TaskCreate
+      type: object
+    TaskStatus:
+      description: Lifecycle states for orchestration tasks.
+      enum:
+      - pending
+      - in_progress
+      - completed
+      - failed
+      title: TaskStatus
+      type: string
+    ValidationError:
+      properties:
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          title: Location
+          type: array
+        msg:
+          title: Message
+          type: string
+        type:
+          title: Error Type
+          type: string
+      required:
+      - loc
+      - msg
+      - type
+      title: ValidationError
+      type: object
+info:
+  title: Nova Forge Orchestrator
+  description: |-
+    Nova Forge is a comprehensive orchestration platform that manages tasks, connectors, and automated workflows.
+
+    ## Features
+    - Task management and orchestration
+    - Connector execution and monitoring
+    - Real-time telemetry and metrics
+    - WebSocket and SSE support for live updates
+
+    ## Authentication
+    This API currently operates without authentication for development purposes.
+    Production deployments should implement appropriate authentication mechanisms.
+
+    ## Rate Limiting
+    No rate limiting is currently implemented.
+
+    ## Base URL
+    - Development: `http://localhost:8000`
+    - Production: Contact your system administrator for the production URL
+  version: 0.1.0
+  contact:
+    name: Nova Forge Development Team
+  license:
+    name: MIT
+openapi: 3.1.0
+tags:
+  - name: System
+    description: System health and monitoring endpoints
+  - name: Tasks
+    description: Task management operations
+  - name: Forge Runs
+    description: Forge run execution and monitoring
+  - name: Connectors
+    description: Connector management and execution
+  - name: Telemetry
+    description: Real-time telemetry and monitoring streams
+paths:
+  /connectors:
+    get:
+      operationId: list_connectors_connectors_get
+      summary: List Connectors
+      description: Retrieve a list of all available connectors in the system
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                items:
+                  type: object
+                  properties:
+                    name:
+                      type: string
+                      description: Connector name
+                    status:
+                      type: string
+                      description: Connector status
+                    capabilities:
+                      type: array
+                      items:
+                        type: string
+                      description: List of capabilities supported by this connector
+                title: Response List Connectors
+                type: array
+          description: List of available connectors
+      tags:
+        - Connectors
+  /connectors/{name}/execute:
+    post:
+      operationId: execute_connector_connectors__name__execute_post
+      summary: Execute Connector
+      description: Execute a specific connector with the provided parameters
+      parameters:
+      - in: path
+        name: name
+        required: true
+        schema:
+          title: Name
+          type: string
+        description: Name of the connector to execute
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConnectorExecutePayload'
+        required: true
+        description: Execution parameters for the connector
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectorResult'
+          description: Connector execution result
+        '404':
+          description: Connector not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  detail:
+                    type: string
+                    example: "Connector not found"
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      tags:
+        - Connectors
+  /connectors/{name}/runs:
+    get:
+      operationId: list_connector_runs_connectors__name__runs_get
+      summary: List Connector Runs
+      description: Retrieve execution history for a specific connector
+      parameters:
+      - in: path
+        name: name
+        required: true
+        schema:
+          title: Name
+          type: string
+        description: Name of the connector to get runs for
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/ConnectorRunRecord'
+                title: Connector Run History
+                type: array
+          description: List of connector execution records
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      tags:
+        - Connectors
+  /forge/runs:
+    post:
+      operationId: trigger_run_forge_runs_post
+      summary: Trigger Run
+      description: Trigger a new Forge run for a task
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ForgeRunRequest'
+        required: true
+        description: Parameters for triggering the run
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForgeRun'
+          description: Forge run initiated successfully
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      tags:
+        - Forge Runs
+  /forge/tasks/{task_id}/runs/latest:
+    get:
+      operationId: get_latest_run_forge_tasks__task_id__runs_latest_get
+      summary: Get Latest Run
+      description: Retrieve the most recent run for a specific task
+      parameters:
+      - in: path
+        name: task_id
+        required: true
+        schema:
+          title: Task Id
+          type: string
+        description: ID of the task to get the latest run for
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForgeRun'
+          description: Latest run details
+        '404':
+          description: Task or run not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  detail:
+                    type: string
+                    example: "Run not found"
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      tags:
+        - Forge Runs
+  /health:
+    get:
+      operationId: healthcheck_health_get
+      summary: Health Check
+      description: Return service health metadata and status
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+          description: Service health status
+      tags:
+        - System
+  /metrics:
+    get:
+      operationId: get_metrics_metrics_get
+      summary: Get Metrics
+      description: Retrieve system metrics in Prometheus format
+      responses:
+        '200':
+          content:
+            text/plain:
+              schema:
+                type: string
+                description: Prometheus-formatted metrics
+          description: System metrics data
+      tags:
+        - System
+  /tasks:
+    get:
+      operationId: list_tasks_tasks_get
+      summary: List Tasks
+      description: Retrieve all tasks in the system
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/Task'
+                title: Task List
+                type: array
+          description: List of all tasks
+      tags:
+        - Tasks
+    post:
+      operationId: create_task_tasks_post
+      summary: Create Task
+      description: Create a new task or update an existing one
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskCreate'
+        required: true
+        description: Task creation parameters
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+          description: Task created successfully
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+          description: Task updated successfully
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      tags:
+        - Tasks
+  /telemetry/stream:
+    get:
+      operationId: telemetry_stream_telemetry_stream_get
+      summary: Telemetry Stream
+      description: Server-sent events stream for real-time telemetry data
+      responses:
+        '200':
+          description: Event stream connection established
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: Server-sent events stream containing telemetry data
+      tags:
+        - Telemetry
+  /telemetry/ws:
+    get:
+      operationId: telemetry_websocket_telemetry_ws_get
+      summary: Telemetry WebSocket
+      description: WebSocket connection for real-time telemetry data streaming
+      responses:
+        '101':
+          description: WebSocket connection established
+        '400':
+          description: WebSocket upgrade failed
+      tags:
+        - Telemetry

@@ -1,0 +1,257 @@
+{
+  "test_suite_info": {
+    "start_time": "2025-09-23T03:22:05.633325+00:00",
+    "end_time": "2025-09-23T03:25:04.364892+00:00",
+    "duration_seconds": 178.731567,
+    "test_environment": {
+      "cpu_count": 8,
+      "memory_gb": 31.625537872314453,
+      "python_version": "3.13",
+      "platform": "win32"
+    }
+  },
+  "api_benchmarks": {
+    "GET /health": {
+      "avg_response_time_ms": 11.264595985412598,
+      "min_response_time_ms": 10.979175567626953,
+      "max_response_time_ms": 11.701822280883789,
+      "p50_response_time_ms": 11.270880699157715,
+      "p95_response_time_ms": 11.561155319213867,
+      "p99_response_time_ms": 11.701822280883789,
+      "success_rate": 1.0,
+      "total_requests": 100
+    },
+    "GET /api/tasks": {
+      "avg_response_time_ms": 13.970801830291748,
+      "min_response_time_ms": 13.655424118041992,
+      "max_response_time_ms": 14.343500137329102,
+      "p50_response_time_ms": 13.978838920593262,
+      "p95_response_time_ms": 14.248371124267578,
+      "p99_response_time_ms": 14.343500137329102,
+      "success_rate": 1.0,
+      "total_requests": 100
+    },
+    "POST /api/tasks": {
+      "avg_response_time_ms": 14.159064292907715,
+      "min_response_time_ms": 13.667583465576172,
+      "max_response_time_ms": 23.821592330932617,
+      "p50_response_time_ms": 14.07778263092041,
+      "p95_response_time_ms": 14.38140869140625,
+      "p99_response_time_ms": 23.821592330932617,
+      "success_rate": 1.0,
+      "total_requests": 100
+    },
+    "GET /api/agents": {
+      "avg_response_time_ms": 19.303247928619385,
+      "min_response_time_ms": 18.896102905273438,
+      "max_response_time_ms": 19.977569580078125,
+      "p50_response_time_ms": 19.29759979248047,
+      "p95_response_time_ms": 19.674301147460938,
+      "p99_response_time_ms": 19.977569580078125,
+      "success_rate": 1.0,
+      "total_requests": 100
+    },
+    "GET /api/metrics": {
+      "avg_response_time_ms": 15.87360143661499,
+      "min_response_time_ms": 15.361785888671875,
+      "max_response_time_ms": 25.86817741394043,
+      "p50_response_time_ms": 15.716910362243652,
+      "p95_response_time_ms": 16.30711555480957,
+      "p99_response_time_ms": 25.86817741394043,
+      "success_rate": 1.0,
+      "total_requests": 100
+    }
+  },
+  "database_benchmarks": {
+    "Simple SELECT": {
+      "avg_ms": 0.06271839141845703,
+      "min_ms": 0.053882598876953125,
+      "max_ms": 0.15878677368164062,
+      "p95_ms": 0.08416175842285156
+    },
+    "Filtered SELECT": {
+      "avg_ms": 0.15517711639404297,
+      "min_ms": 0.06818771362304688,
+      "max_ms": 0.30350685119628906,
+      "p95_ms": 0.22745132446289062
+    },
+    "JOIN Query": {
+      "avg_ms": 0.1567983627319336,
+      "min_ms": 0.12993812561035156,
+      "max_ms": 0.21195411682128906,
+      "p95_ms": 0.19311904907226562
+    },
+    "Complex WHERE": {
+      "avg_ms": 0.21100997924804688,
+      "min_ms": 0.17309188842773438,
+      "max_ms": 0.5743503570556641,
+      "p95_ms": 0.32639503479003906
+    },
+    "Aggregation": {
+      "avg_ms": 0.30144214630126953,
+      "min_ms": 0.19121170043945312,
+      "max_ms": 0.5269050598144531,
+      "p95_ms": 0.4611015319824219
+    }
+  },
+  "load_test_results": {
+    "Light Load": {
+      "test_name": "Light Load",
+      "start_time": "2025-09-23T03:22:13.190382+00:00",
+      "end_time": "2025-09-23T03:22:32.314094+00:00",
+      "duration_seconds": 19.123712,
+      "avg_response_time_ms": 11.451094150543213,
+      "min_response_time_ms": 11.029481887817383,
+      "max_response_time_ms": 12.013912200927734,
+      "p50_response_time_ms": 11.432409286499023,
+      "p95_response_time_ms": 11.83319091796875,
+      "p99_response_time_ms": 12.013912200927734,
+      "total_requests": 100,
+      "successful_requests": 100,
+      "failed_requests": 0,
+      "requests_per_second": 5.229110331718026,
+      "success_rate": 1.0,
+      "error_rate": 0.0,
+      "peak_cpu_percent": 14.6,
+      "avg_cpu_percent": 7.035,
+      "peak_memory_mb": 21306.71875,
+      "avg_memory_mb": 21290.1779296875,
+      "peak_memory_percent": 65.8,
+      "custom_metrics": {}
+    },
+    "Medium Load": {
+      "test_name": "Medium Load",
+      "start_time": "2025-09-23T03:22:33.212899+00:00",
+      "end_time": "2025-09-23T03:22:57.567826+00:00",
+      "duration_seconds": 24.354927,
+      "avg_response_time_ms": 14.174637794494629,
+      "min_response_time_ms": 13.691902160644531,
+      "max_response_time_ms": 15.786170959472656,
+      "p50_response_time_ms": 14.17851448059082,
+      "p95_response_time_ms": 14.513492584228516,
+      "p99_response_time_ms": 14.788627624511719,
+      "total_requests": 250,
+      "successful_requests": 250,
+      "failed_requests": 0,
+      "requests_per_second": 10.264863450422167,
+      "success_rate": 1.0,
+      "error_rate": 0.0,
+      "peak_cpu_percent": 11.2,
+      "avg_cpu_percent": 6.808,
+      "peak_memory_mb": 21255.6875,
+      "avg_memory_mb": 21230.51046875,
+      "peak_memory_percent": 65.6,
+      "custom_metrics": {}
+    },
+    "Heavy Load": {
+      "test_name": "Heavy Load",
+      "start_time": "2025-09-23T03:22:58.241939+00:00",
+      "end_time": "2025-09-23T03:23:29.821105+00:00",
+      "duration_seconds": 31.579166,
+      "avg_response_time_ms": 16.190901279449463,
+      "min_response_time_ms": 15.358924865722656,
+      "max_response_time_ms": 17.750263214111328,
+      "p50_response_time_ms": 16.153931617736816,
+      "p95_response_time_ms": 16.927242279052734,
+      "p99_response_time_ms": 17.27747917175293,
+      "total_requests": 500,
+      "successful_requests": 500,
+      "failed_requests": 0,
+      "requests_per_second": 15.833223714647815,
+      "success_rate": 1.0,
+      "error_rate": 0.0,
+      "peak_cpu_percent": 16.6,
+      "avg_cpu_percent": 7.509375,
+      "peak_memory_mb": 21231.16015625,
+      "avg_memory_mb": 21226.529052734375,
+      "peak_memory_percent": 65.6,
+      "custom_metrics": {}
+    }
+  },
+  "stress_test_results": {
+    "stress_test_results": [
+      {
+        "users": 1,
+        "success_rate": 1.0,
+        "avg_response_time_ms": 11.40744686126709,
+        "requests_per_second": 1.9525537254920338,
+        "peak_cpu_percent": 9.2,
+        "peak_memory_percent": 65.6
+      },
+      {
+        "users": 5,
+        "success_rate": 1.0,
+        "avg_response_time_ms": 11.396918296813965,
+        "requests_per_second": 5.479303137843487,
+        "peak_cpu_percent": 20.3,
+        "peak_memory_percent": 65.5
+      },
+      {
+        "users": 10,
+        "success_rate": 1.0,
+        "avg_response_time_ms": 11.421842575073242,
+        "requests_per_second": 10.387642943056084,
+        "peak_cpu_percent": 8.7,
+        "peak_memory_percent": 65.5
+      },
+      {
+        "users": 25,
+        "success_rate": 1.0,
+        "avg_response_time_ms": 11.399398803710938,
+        "requests_per_second": 25.180734723477762,
+        "peak_cpu_percent": 19.0,
+        "peak_memory_percent": 65.5
+      },
+      {
+        "users": 50,
+        "success_rate": 1.0,
+        "avg_response_time_ms": 11.38870906829834,
+        "requests_per_second": 49.85028961024252,
+        "peak_cpu_percent": 8.8,
+        "peak_memory_percent": 65.6
+      },
+      {
+        "users": 75,
+        "success_rate": 1.0,
+        "avg_response_time_ms": 11.365777651468912,
+        "requests_per_second": 74.44605435415616,
+        "peak_cpu_percent": 7.1,
+        "peak_memory_percent": 65.6
+      }
+    ],
+    "breaking_point_users": 75,
+    "max_stable_users": 75
+  },
+  "agent_orchestration_results": {
+    "test_duration_seconds": 1.5490343570709229,
+    "total_agents": 15,
+    "total_tasks_processed": 120,
+    "total_errors": 0,
+    "avg_task_time_ms": 178.17275126775107,
+    "tasks_per_second": 77.46761681058426,
+    "agent_success_rate": 1.0,
+    "peak_cpu_percent": 6.4,
+    "avg_cpu_percent": 3.2,
+    "peak_memory_mb": 21225.40625,
+    "avg_memory_mb": 21225.353515625,
+    "peak_memory_percent": 65.5
+  },
+  "resource_intensive_results": {
+    "cpu_intensive_test": {
+      "duration_seconds": 0.5431013107299805,
+      "peak_cpu_percent": 0.0,
+      "avg_cpu_percent": 0.0,
+      "peak_memory_mb": 21226.3125,
+      "avg_memory_mb": 21226.3125,
+      "peak_memory_percent": 65.5
+    },
+    "memory_intensive_test": {
+      "duration_seconds": 2.0169620513916016,
+      "peak_cpu_percent": 7.1,
+      "avg_cpu_percent": 3.6666666666666665,
+      "peak_memory_mb": 21260.59765625,
+      "avg_memory_mb": 21247.412760416668,
+      "peak_memory_percent": 65.7
+    }
+  }
+}

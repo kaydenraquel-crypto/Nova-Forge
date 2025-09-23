@@ -1,0 +1,122 @@
+apiVersion: v2
+name: nova-forge
+description: A comprehensive orchestration platform for AI CLI agents
+type: application
+
+# Chart version - increment for each release
+version: 1.0.0
+
+# Application version - tracks the Nova Forge application version
+appVersion: "1.0.0"
+
+# Kubernetes version constraint
+kubeVersion: ">=1.24.0-0"
+
+# Chart metadata
+home: https://github.com/nova-forge/nova-forge
+sources:
+  - https://github.com/nova-forge/nova-forge
+  - https://github.com/nova-forge/helm-charts
+
+# Maintainers
+maintainers:
+  - name: Nova Forge Team
+    email: team@nova-forge.io
+    url: https://nova-forge.io
+
+# Keywords for chart discovery
+keywords:
+  - orchestration
+  - ai
+  - automation
+  - agents
+  - workflow
+  - task-management
+  - mcp
+  - langchain
+
+# Icon for the chart
+icon: https://nova-forge.io/logo.png
+
+# Annotations for additional metadata
+annotations:
+  # Artifact Hub annotations
+  artifacthub.io/category: orchestration
+  artifacthub.io/license: MIT
+  artifacthub.io/signKey: |
+    fingerprint: 1234567890ABCDEF1234567890ABCDEF12345678
+    url: https://keybase.io/novaforge
+  artifacthub.io/recommendations: |
+    - url: https://artifacthub.io/packages/helm/bitnami/postgresql
+    - url: https://artifacthub.io/packages/helm/bitnami/redis
+  artifacthub.io/links: |
+    - name: Chart Source
+      url: https://github.com/nova-forge/helm-charts
+    - name: Support
+      url: https://github.com/nova-forge/nova-forge/issues
+  artifacthub.io/containsSecurityUpdates: "false"
+  artifacthub.io/changes: |
+    - kind: added
+      description: Initial release of Nova Forge Helm chart
+    - kind: added
+      description: Multi-environment configuration support
+    - kind: added
+      description: PostgreSQL and Redis sub-charts integration
+    - kind: added
+      description: Comprehensive security configurations
+    - kind: added
+      description: Prometheus metrics and Grafana dashboards
+
+# Chart dependencies
+dependencies:
+  # PostgreSQL database
+  - name: postgresql
+    version: "13.2.24"
+    repository: "https://charts.bitnami.com/bitnami"
+    condition: postgresql.enabled
+    tags:
+      - database
+    import-values:
+      - child: auth.postgresPassword
+        parent: postgresql.auth.password
+      - child: auth.database
+        parent: postgresql.database
+
+  # Redis cache and message broker
+  - name: redis
+    version: "18.6.1"
+    repository: "https://charts.bitnami.com/bitnami"
+    condition: redis.enabled
+    tags:
+      - cache
+      - messaging
+    import-values:
+      - child: auth.password
+        parent: redis.auth.password
+
+  # Optional: OpenTelemetry operator
+  - name: opentelemetry-operator
+    version: "0.43.0"
+    repository: "https://open-telemetry.github.io/opentelemetry-helm-charts"
+    condition: opentelemetry.enabled
+    tags:
+      - observability
+
+  # Optional: Prometheus for metrics
+  - name: kube-prometheus-stack
+    version: "54.2.2"
+    repository: "https://prometheus-community.github.io/helm-charts"
+    condition: monitoring.prometheus.enabled
+    tags:
+      - monitoring
+
+  # Optional: Jaeger for tracing
+  - name: jaeger
+    version: "2.0.0"
+    repository: "https://jaegertracing.github.io/helm-charts"
+    condition: tracing.enabled
+    tags:
+      - tracing
+
+# Deprecated - for tracking deprecated features
+deprecated: false

@@ -1,0 +1,73 @@
+{{- if include "nova-forge.createConfigMap" . }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "nova-forge.fullname" . }}
+  labels:
+    {{- include "nova-forge.labels" . | nindent 4 }}
+    {{- with .Values.extraLabels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  annotations:
+    {{- with .Values.extraAnnotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+data:
+  # Application configuration
+  log-level: {{ .Values.config.logLevel | quote }}
+  environment: {{ .Values.global.environment | quote }}
+
+  # CORS configuration
+  cors-enabled: {{ .Values.config.cors.enabled | quote }}
+  cors-origins: {{ .Values.config.cors.origins | join "," | quote }}
+
+  # JWT configuration
+  jwt-algorithm: {{ .Values.config.jwt.algorithm | quote }}
+  jwt-access-token-expire-minutes: {{ .Values.config.jwt.accessTokenExpireMinutes | quote }}
+  jwt-refresh-token-expire-days: {{ .Values.config.jwt.refreshTokenExpireDays | quote }}
+
+  # OPA configuration
+  opa-enabled: {{ .Values.config.opa.enabled | quote }}
+  opa-url: {{ .Values.config.opa.url | quote }}
+  opa-cache-enabled: {{ .Values.config.opa.cacheEnabled | quote }}
+  opa-cache-ttl: {{ .Values.config.opa.cacheTTL | quote }}
+
+  # Rate limiting configuration
+  rate-limit-enabled: {{ .Values.config.rateLimit.enabled | quote }}
+  rate-limit-requests: {{ .Values.config.rateLimit.requests | quote }}
+  rate-limit-window: {{ .Values.config.rateLimit.window | quote }}
+
+  # Orchestration configuration
+  max-concurrent-tasks: {{ .Values.config.orchestration.maxConcurrentTasks | quote }}
+  task-timeout: {{ .Values.config.orchestration.taskTimeout | quote }}
+  retry-attempts: {{ .Values.config.orchestration.retryAttempts | quote }}
+  retry-delay: {{ .Values.config.orchestration.retryDelay | quote }}
+
+  # Agent configuration
+  claude-enabled: {{ .Values.config.agents.claude.enabled | quote }}
+  claude-max-tokens: {{ .Values.config.agents.claude.maxTokens | quote }}
+  codex-enabled: {{ .Values.config.agents.codex.enabled | quote }}
+  codex-max-tokens: {{ .Values.config.agents.codex.maxTokens | quote }}
+  gemini-enabled: {{ .Values.config.agents.gemini.enabled | quote }}
+  gemini-max-tokens: {{ .Values.config.agents.gemini.maxTokens | quote }}
+  {{- if .Values.config.agents.cursor.enabled }}
+  cursor-enabled: "true"
+  cursor-endpoint: {{ .Values.config.agents.cursor.endpoint | quote }}
+  {{- end }}
+  {{- if .Values.config.agents.aider.enabled }}
+  aider-enabled: "true"
+  aider-endpoint: {{ .Values.config.agents.aider.endpoint | quote }}
+  {{- end }}
+
+  # Feature flags
+  feature-saga: {{ .Values.features.saga | quote }}
+  feature-policy: {{ .Values.features.policy | quote }}
+  feature-mcp: {{ .Values.features.mcp | quote }}
+  feature-langchain: {{ .Values.features.langchain | quote }}
+  feature-audit: {{ .Values.features.audit | quote }}
+  feature-metrics: {{ .Values.features.metrics | quote }}
+
+  {{- with .Values.configMap.data }}
+  {{- toYaml . | nindent 2 }}
+  {{- end }}
+{{- end }}

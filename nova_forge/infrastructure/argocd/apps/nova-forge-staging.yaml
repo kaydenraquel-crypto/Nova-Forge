@@ -1,0 +1,107 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nova-forge-staging
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+  labels:
+    app.kubernetes.io/name: nova-forge
+    app.kubernetes.io/instance: nova-forge-staging
+    app.kubernetes.io/component: orchestrator
+    environment: staging
+  annotations:
+    argocd.argoproj.io/sync-wave: "200"
+    argocd.argoproj.io/compare-options: IgnoreExtraneous
+    notifications.argoproj.io/subscribe.on-deployed.slack: nova-staging
+    notifications.argoproj.io/subscribe.on-health-degraded.slack: nova-staging
+    notifications.argoproj.io/subscribe.on-sync-failed.slack: nova-staging
+spec:
+  project: nova-forge-staging
+
+  sources:
+    # Main application source
+    - repoURL: https://github.com/nova-forge/nova-forge
+      targetRevision: staging
+      path: helm/nova-forge
+      helm:
+        releaseName: nova-forge-staging
+        valueFiles:
+          - values.yaml
+          - values.staging.yaml
+        parameters:
+          - name: image.tag
+            value: staging-${ARGOCD_APP_REVISION:0:7}
+          - name: global.environment
+            value: staging
+
+    # External secrets for staging
+    - repoURL: https://github.com/nova-forge/nova-forge-secrets
+      targetRevision: main
+      path: staging
+      directory:
+        recurse: false
+        include: "*.yaml"
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: nova-staging
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+      allowEmpty: false
+    syncOptions:
+      - CreateNamespace=true
+      - PrunePropagationPolicy=background
+      - PruneLast=true
+      - RespectIgnoreDifferences=true
+      - ApplyOutOfSyncOnly=false
+      - ServerSideApply=true
+      - Validate=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 5m
+    managedNamespaceMetadata:
+      labels:
+        environment: staging
+        managed-by: argocd
+      annotations:
+        team: nova-forge
+        contact: staging-team@nova-forge.io
+
+  revisionHistoryLimit: 15
+
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      jsonPointers:
+        - /spec/replicas
+    - group: autoscaling
+      kind: HorizontalPodAutoscaler
+      jsonPointers:
+        - /spec/minReplicas
+        - /spec/maxReplicas
+        - /status
+    - group: v1
+      kind: Service
+      jsonPointers:
+        - /spec/clusterIP
+
+  info:
+    - name: "Environment"
+      value: "Staging"
+    - name: "Team"
+      value: "Nova Forge QA"
+    - name: "Slack Channel"
+      value: "#nova-staging"
+    - name: "Runbook"
+      value: "https://wiki.nova-forge.io/runbooks/staging"
+
+  # Health assessment rules
+  health:
+    progressDeadlineSeconds: 600

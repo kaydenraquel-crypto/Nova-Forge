@@ -1,0 +1,99 @@
+# Git
+.git
+.gitignore
+
+# Documentation
+*.md
+docs/
+
+# Python
+__pycache__
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+ENV/
+env.bak/
+venv.bak/
+.pytest_cache/
+
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.next/
+.nuxt/
+dist/
+.cache/
+
+# Large directories to exclude from Docker context
+backend/forge_orchestrator/migrations/
+backend/forge_orchestrator/nova_forge_orchestrator.egg-info/
+backend/forge_orchestrator/__pycache__/
+backend/quality_assurance/
+.venv/
+.benchmarks/
+automation/
+tools/
+scripts/
+infrastructure/
+security/
+legacy/
+artifact/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Environment files
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+nova_forge.db
+backend/nova_forge.db
+backend/forge_orchestrator/nova_forge.db
+
+# Agent work files
+agent_work_journal.md
+agent_work_journal.txt
+*COMPLETION_REPORT.md
+
+# Temporary files
+*.tmp
+*.temp
+
+# Build artifacts
+build/
+target/
+.benchmarks/
+
+# Test coverage
+coverage/
+.coverage
+.nyc_output
+
+# Backup files
+*.bak
+*.backup

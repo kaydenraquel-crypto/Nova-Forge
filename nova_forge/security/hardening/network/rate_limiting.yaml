@@ -1,0 +1,587 @@
+# Rate Limiting Configuration for Nova Forge
+# Security Engineering Agent - Critical Security Fixes Phase 3 Prep
+# Implements comprehensive rate limiting using nginx, istio, and kubernetes
+
+# =============================================================================
+# Nginx Rate Limiting Configuration
+# =============================================================================
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nginx-rate-limit-config
+  namespace: ingress-nginx
+  labels:
+    app.kubernetes.io/name: nginx
+    security.nova-forge/component: rate-limiting
+data:
+  nginx.conf: |
+    # Rate limiting zones
+    limit_req_zone $binary_remote_addr zone=login:10m rate=5r/m;
+    limit_req_zone $binary_remote_addr zone=api:10m rate=100r/m;
+    limit_req_zone $binary_remote_addr zone=search:10m rate=20r/m;
+    limit_req_zone $binary_remote_addr zone=upload:10m rate=10r/m;
+    limit_req_zone $binary_remote_addr zone=global:10m rate=200r/m;
+
+    # Connection limiting
+    limit_conn_zone $binary_remote_addr zone=addr:10m;
+
+    # Geographic blocking (if needed)
+    geo $blocked_country {
+        default 0;
+        # Add countries to block if needed
+        # Example: CN 1; RU 1;
+    }
+
+    server {
+        listen 80;
+        server_name _;
+
+        # Global connection limit
+        limit_conn addr 20;
+
+        # Global rate limit
+        limit_req zone=global burst=300 nodelay;
+
+        # Security headers
+        add_header X-Frame-Options "SAMEORIGIN" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-XSS-Protection "1; mode=block" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+        # Block based on country (if enabled)
+        if ($blocked_country) {
+            return 403;
+        }
+
+        # Rate limiting for authentication endpoints
+        location ~ ^/(auth|login|register|password) {
+            limit_req zone=login burst=10 nodelay;
+            proxy_pass http://backend;
+        }
+
+        # Rate limiting for API endpoints
+        location /api/ {
+            limit_req zone=api burst=200 nodelay;
+            proxy_pass http://backend;
+        }
+
+        # Rate limiting for search endpoints
+        location /search {
+            limit_req zone=search burst=50 nodelay;
+            proxy_pass http://backend;
+        }
+
+        # Rate limiting for file uploads
+        location /upload {
+            limit_req zone=upload burst=5 nodelay;
+            client_max_body_size 50m;
+            proxy_pass http://backend;
+        }
+
+        # Default location
+        location / {
+            proxy_pass http://backend;
+        }
+
+        # Error pages for rate limiting
+        error_page 429 @rate_limit_error;
+        location @rate_limit_error {
+            return 429 '{"error": "Rate limit exceeded", "retry_after": 60}';
+            add_header Content-Type application/json always;
+            add_header Retry-After 60 always;
+        }
+    }
+
+---
+# =============================================================================
+# Istio Rate Limiting with Envoy
+# =============================================================================
+apiVersion: networking.istio.io/v1alpha3
+kind: EnvoyFilter
+metadata:
+  name: nova-forge-rate-limit
+  namespace: nova-forge
+  labels:
+    security.nova-forge/component: rate-limiting
+spec:
+  workloadSelector:
+    labels:
+      app: nova-forge-backend
+  configPatches:
+  - applyTo: HTTP_FILTER
+    match:
+      context: SIDECAR_INBOUND
+      listener:
+        filterChain:
+          filter:
+            name: "envoy.filters.network.http_connection_manager"
+    patch:
+      operation: INSERT_BEFORE
+      value:
+        name: envoy.filters.http.local_ratelimit
+        typed_config:
+          "@type": type.googleapis.com/udpa.type.v1.TypedStruct
+          type_url: type.googleapis.com/envoy.extensions.filters.http.local_ratelimit.v3.LocalRateLimit
+          value:
+            stat_prefix: rate_limiter
+            token_bucket:
+              max_tokens: 100
+              tokens_per_fill: 100
+              fill_interval: 60s
+            filter_enabled:
+              runtime_key: rate_limit_enabled
+              default_value:
+                numerator: 100
+                denominator: HUNDRED
+            filter_enforced:
+              runtime_key: rate_limit_enforced
+              default_value:
+                numerator: 100
+                denominator: HUNDRED
+            response_headers_to_add:
+              - append: false
+                header:
+                  key: x-local-rate-limit
+                  value: 'true'
+
+---
+# =============================================================================
+# Redis-based Rate Limiting Service
+# =============================================================================
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rate-limit-config
+  namespace: nova-forge
+  labels:
+    app.kubernetes.io/name: rate-limit-service
+    security.nova-forge/component: rate-limiting
+data:
+  config.yaml: |
+    domain: nova-forge
+    descriptors:
+      # Global rate limit
+      - key: remote_address
+        rate_limit:
+          unit: minute
+          requests_per_unit: 200
+
+      # API endpoint rate limits
+      - key: header_match
+        value: api
+        descriptors:
+          - key: remote_address
+            rate_limit:
+              unit: minute
+              requests_per_unit: 100
+
+      # Authentication endpoint rate limits
+      - key: header_match
+        value: auth
+        descriptors:
+          - key: remote_address
+            rate_limit:
+              unit: minute
+              requests_per_unit: 5
+
+      # Upload endpoint rate limits
+      - key: header_match
+        value: upload
+        descriptors:
+          - key: remote_address
+            rate_limit:
+              unit: minute
+              requests_per_unit: 10
+
+      # Search endpoint rate limits
+      - key: header_match
+        value: search
+        descriptors:
+          - key: remote_address
+            rate_limit:
+              unit: minute
+              requests_per_unit: 20
+
+      # Authenticated user rate limits (higher limits)
+      - key: user_id
+        descriptors:
+          - key: remote_address
+            rate_limit:
+              unit: minute
+              requests_per_unit: 500
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rate-limit-service
+  namespace: nova-forge
+  labels:
+    app.kubernetes.io/name: rate-limit-service
+    security.nova-forge/component: rate-limiting
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: rate-limit-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: rate-limit-service
+        security.nova-forge/component: rate-limiting
+    spec:
+      serviceAccountName: rate-limit-service
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+      - name: rate-limit
+        image: envoyproxy/ratelimit:v1.5.0
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          runAsUser: 1000
+          runAsGroup: 1000
+          capabilities:
+            drop: ["ALL"]
+        env:
+        - name: USE_STATSD
+          value: "false"
+        - name: LOG_LEVEL
+          value: "info"
+        - name: REDIS_SOCKET_TYPE
+          value: "tcp"
+        - name: REDIS_URL
+          value: "nova-forge-redis:6379"
+        - name: RUNTIME_ROOT
+          value: "/data"
+        - name: RUNTIME_SUBDIRECTORY
+          value: "ratelimit"
+        ports:
+        - containerPort: 8080
+          name: http
+        - containerPort: 8081
+          name: grpc
+        - containerPort: 6070
+          name: debug
+        volumeMounts:
+        - name: config
+          mountPath: /data/ratelimit/config
+          readOnly: true
+        - name: tmp
+          mountPath: /tmp
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+        livenessProbe:
+          httpGet:
+            path: /healthcheck
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /healthcheck
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 5
+      volumes:
+      - name: config
+        configMap:
+          name: rate-limit-config
+      - name: tmp
+        emptyDir:
+          sizeLimit: 100Mi
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rate-limit-service
+  namespace: nova-forge
+  labels:
+    app.kubernetes.io/name: rate-limit-service
+    security.nova-forge/component: rate-limiting
+spec:
+  selector:
+    app.kubernetes.io/name: rate-limit-service
+  ports:
+  - name: http
+    port: 8080
+    targetPort: 8080
+  - name: grpc
+    port: 8081
+    targetPort: 8081
+
+---
+# =============================================================================
+# Kubernetes Network Policies for Rate Limiting Service
+# =============================================================================
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: rate-limit-service-policy
+  namespace: nova-forge
+  labels:
+    security.nova-forge/component: rate-limiting
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: rate-limit-service
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  # Allow traffic from Envoy sidecars
+  - from:
+    - podSelector: {}
+    ports:
+    - protocol: TCP
+      port: 8080
+    - protocol: TCP
+      port: 8081
+  # Allow monitoring
+  - from:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: prometheus
+    ports:
+    - protocol: TCP
+      port: 6070
+  egress:
+  # Allow Redis connection
+  - to:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: nova-forge-redis
+    ports:
+    - protocol: TCP
+      port: 6379
+
+---
+# =============================================================================
+# Application-Level Rate Limiting (Python/FastAPI Example)
+# =============================================================================
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-rate-limit-config
+  namespace: nova-forge
+  labels:
+    security.nova-forge/component: rate-limiting
+data:
+  rate_limit_config.py: |
+    """
+    Application-level rate limiting configuration for Nova Forge
+    """
+
+    RATE_LIMIT_RULES = {
+        # Global limits
+        'global': {
+            'requests_per_minute': 200,
+            'requests_per_hour': 10000,
+            'burst': 300
+        },
+
+        # Endpoint-specific limits
+        'endpoints': {
+            '/auth/login': {
+                'requests_per_minute': 5,
+                'requests_per_hour': 50,
+                'burst': 10
+            },
+            '/auth/register': {
+                'requests_per_minute': 3,
+                'requests_per_hour': 10,
+                'burst': 5
+            },
+            '/auth/password-reset': {
+                'requests_per_minute': 2,
+                'requests_per_hour': 5,
+                'burst': 3
+            },
+            '/api/search': {
+                'requests_per_minute': 30,
+                'requests_per_hour': 1000,
+                'burst': 50
+            },
+            '/api/upload': {
+                'requests_per_minute': 10,
+                'requests_per_hour': 100,
+                'burst': 5
+            },
+            '/api/webhook': {
+                'requests_per_minute': 100,
+                'requests_per_hour': 5000,
+                'burst': 200
+            }
+        },
+
+        # User role-based limits
+        'roles': {
+            'anonymous': {
+                'requests_per_minute': 20,
+                'requests_per_hour': 500,
+                'burst': 30
+            },
+            'authenticated': {
+                'requests_per_minute': 100,
+                'requests_per_hour': 5000,
+                'burst': 150
+            },
+            'premium': {
+                'requests_per_minute': 200,
+                'requests_per_hour': 10000,
+                'burst': 300
+            },
+            'admin': {
+                'requests_per_minute': 1000,
+                'requests_per_hour': 50000,
+                'burst': 1500
+            }
+        },
+
+        # IP-based special handling
+        'ip_whitelist': [
+            '10.0.0.0/8',      # Internal network
+            '172.16.0.0/12',   # Private network
+            '192.168.0.0/16'   # Local network
+        ],
+
+        'ip_blacklist': [
+            # Add known malicious IPs
+        ],
+
+        # Geographic rate limiting
+        'geo_limits': {
+            'default': {
+                'requests_per_minute': 100,
+                'burst': 150
+            },
+            'high_risk_countries': {
+                'requests_per_minute': 10,
+                'burst': 15,
+                'countries': ['CN', 'RU', 'KP']  # Example
+            }
+        }
+    }
+
+---
+# =============================================================================
+# DDoS Protection using ModSecurity
+# =============================================================================
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: modsecurity-config
+  namespace: ingress-nginx
+  labels:
+    security.nova-forge/component: ddos-protection
+data:
+  modsecurity.conf: |
+    # ModSecurity Core Rule Set for DDoS Protection
+    SecRuleEngine On
+    SecAuditEngine On
+    SecAuditLog /var/log/modsec_audit.log
+
+    # Request limits
+    SecRule REQUEST_HEADERS:Content-Length "@gt 10485760" \
+        "id:1001,phase:1,block,msg:'Request too large',logdata:'Content-Length: %{MATCHED_VAR}'"
+
+    # Rate limiting rules
+    SecRule IP:bf_counter "@gt 50" \
+        "id:1002,phase:1,block,msg:'Client IP blocked for 5 minutes',expirevar:ip.bf_counter=300"
+
+    # Brute force protection
+    SecRule RESPONSE_STATUS "@streq 401" \
+        "id:1003,phase:5,pass,setvar:ip.bf_counter=+1,expirevar:ip.bf_counter=300"
+
+    # Slow HTTP attack protection
+    SecRule REQUEST_HEADERS:Content-Length "!@eq 0" \
+        "id:1004,phase:1,pass,setvar:tx.slow_attack_timeout=30"
+
+    # Block suspicious user agents
+    SecRule REQUEST_HEADERS:User-Agent "@pmFromFile /etc/nginx/modsecurity/user-agents-blacklist.txt" \
+        "id:1005,phase:1,block,msg:'Malicious User Agent'"
+
+  user-agents-blacklist.txt: |
+    sqlmap
+    nmap
+    nikto
+    masscan
+    zap
+    burp
+    grabber
+    w3af
+    skipfish
+    ...
+
+---
+# =============================================================================
+# Monitoring and Alerting for Rate Limiting
+# =============================================================================
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: rate-limit-monitoring
+  namespace: nova-forge
+  labels:
+    security.nova-forge/component: rate-limiting
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: rate-limit-service
+  endpoints:
+  - port: debug
+    path: /metrics
+    interval: 30s
+
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: rate-limit-alerts
+  namespace: nova-forge
+  labels:
+    security.nova-forge/component: rate-limiting
+spec:
+  groups:
+  - name: rate-limiting
+    rules:
+    - alert: HighRateLimitHitRate
+      expr: rate(rate_limit_service_rate_limit_total[5m]) > 10
+      for: 2m
+      labels:
+        severity: warning
+        service: rate-limiting
+      annotations:
+        summary: "High rate limit hit rate detected"
+        description: "Rate limiting service is blocking many requests"
+
+    - alert: RateLimitServiceDown
+      expr: up{job="rate-limit-service"} == 0
+      for: 1m
+      labels:
+        severity: critical
+        service: rate-limiting
+      annotations:
+        summary: "Rate limiting service is down"
+        description: "Rate limiting service is not responding"
+
+    - alert: SuspiciousTrafficPattern
+      expr: increase(nginx_http_requests_total{status=~"4.*"}[5m]) > 100
+      for: 2m
+      labels:
+        severity: warning
+        service: nginx
+      annotations:
+        summary: "Suspicious traffic pattern detected"
+        description: "High number of 4xx responses indicating potential attack"

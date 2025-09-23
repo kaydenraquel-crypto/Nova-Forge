@@ -1,0 +1,545 @@
+name: Dependency Updates
+
+on:
+  schedule:
+    # Run weekly on Mondays at 6 AM UTC
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+    inputs:
+      update_type:
+        description: 'Type of update to perform'
+        required: true
+        default: 'patch'
+        type: choice
+        options:
+        - patch
+        - minor
+        - major
+        - security-only
+      component:
+        description: 'Component to update'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+        - all
+        - backend
+        - frontend
+
+env:
+  PYTHON_VERSION: '3.11'
+  NODE_VERSION: '20'
+  POETRY_VERSION: '1.6.1'
+
+jobs:
+  # Job 1: Check for Updates
+  check-updates:
+    name: Check for Available Updates
+    runs-on: ubuntu-latest
+    outputs:
+      backend-updates: ${{ steps.backend-check.outputs.has-updates }}
+      frontend-updates: ${{ steps.frontend-check.outputs.has-updates }}
+      security-updates: ${{ steps.security-check.outputs.has-security-updates }}
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Install Poetry
+        uses: snok/install-poetry@v1
+        with:
+          version: ${{ env.POETRY_VERSION }}
+
+      - name: Check backend updates
+        id: backend-check
+        if: inputs.component == 'all' || inputs.component == 'backend'
+        working-directory: ./backend/forge_orchestrator
+        run: |
+          # Install current dependencies
+          poetry install
+          
+          # Check for outdated packages
+          OUTDATED=$(poetry show --outdated --no-interaction 2>/dev/null || echo "")
+          
+          if [ -n "$OUTDATED" ]; then
+            echo "has-updates=true" >> $GITHUB_OUTPUT
+            echo "Backend packages to update:"
+            echo "$OUTDATED"
+          else
+            echo "has-updates=false" >> $GITHUB_OUTPUT
+            echo "No backend updates available"
+          fi
+
+      - name: Check frontend updates
+        id: frontend-check
+        if: inputs.component == 'all' || inputs.component == 'frontend'
+        working-directory: ./ui
+        run: |
+          npm ci
+          
+          # Check for outdated packages
+          OUTDATED=$(npm outdated --json 2>/dev/null || echo "{}")
+          
+          if [ "$OUTDATED" != "{}" ] && [ "$OUTDATED" != "" ]; then
+            echo "has-updates=true" >> $GITHUB_OUTPUT
+            echo "Frontend packages to update:"
+            echo "$OUTDATED" | jq .
+          else
+            echo "has-updates=false" >> $GITHUB_OUTPUT
+            echo "No frontend updates available"
+          fi
+
+      - name: Check security updates
+        id: security-check
+        run: |
+          # Check backend security updates
+          cd backend/forge_orchestrator
+          BACKEND_SECURITY=$(poetry show --outdated --no-interaction 2>/dev/null | grep -i "security\|vulnerability" || echo "")
+          
+          # Check frontend security updates
+          cd ../../ui
+          FRONTEND_SECURITY=$(npm audit --json 2>/dev/null | jq -r '.vulnerabilities | length' || echo "0")
+          
+          if [ -n "$BACKEND_SECURITY" ] || [ "$FRONTEND_SECURITY" != "0" ]; then
+            echo "has-security-updates=true" >> $GITHUB_OUTPUT
+            echo "Security updates available"
+          else
+            echo "has-security-updates=false" >> $GITHUB_OUTPUT
+            echo "No security updates needed"
+          fi
+
+  # Job 2: Update Backend Dependencies
+  update-backend:
+    name: Update Backend Dependencies
+    runs-on: ubuntu-latest
+    needs: [check-updates]
+    if: needs.check-updates.outputs.backend-updates == 'true'
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install Poetry
+        uses: snok/install-poetry@v1
+        with:
+          version: ${{ env.POETRY_VERSION }}
+
+      - name: Update dependencies based on type
+        working-directory: ./backend/forge_orchestrator
+        run: |
+          case "${{ inputs.update_type || 'patch' }}" in
+            "patch")
+              # Update patch versions only
+              poetry update --no-interaction
+              ;;
+            "minor")
+              # Allow minor version updates
+              poetry add --group dev pytest@latest pytest-asyncio@latest
+              poetry update --no-interaction
+              ;;
+            "major")
+              # Allow major version updates (more risky)
+              poetry update --no-interaction
+              ;;
+            "security-only")
+              # Only update packages with known security vulnerabilities
+              poetry add safety@latest
+              poetry run safety check --json --output safety-report.json || true
+              
+              # Parse safety report and update vulnerable packages
+              if [ -f safety-report.json ]; then
+                poetry run python -c "
+import json
+import subprocess
+with open('safety-report.json', 'r') as f:
+    data = json.load(f)
+    for vuln in data.get('vulnerabilities', []):
+        package = vuln.get('package_name')
+        if package:
+            print(f'Updating security vulnerability in {package}')
+            subprocess.run(['poetry', 'add', f'{package}@latest'], check=False)
+"
+              fi
+              ;;
+          esac
+
+      - name: Run tests after update
+        working-directory: ./backend/forge_orchestrator
+        run: |
+          # Install updated dependencies
+          poetry install --with dev
+          
+          # Run tests to ensure updates don't break functionality
+          poetry run pytest tests/ -v --tb=short
+
+      - name: Check for breaking changes
+        working-directory: ./backend/forge_orchestrator
+        run: |
+          # Run a quick smoke test to check for API breaking changes
+          poetry run python -c "
+import forge_orchestrator.app
+import forge_orchestrator.api.routes
+print('✅ Basic imports successful - no major breaking changes detected')
+"
+
+      - name: Generate backend update summary
+        working-directory: ./backend/forge_orchestrator
+        run: |
+          echo "# Backend Dependency Updates" > ../../backend-update-summary.md
+          echo "" >> ../../backend-update-summary.md
+          echo "## Updated Packages" >> ../../backend-update-summary.md
+          poetry show --outdated --no-interaction 2>/dev/null | head -20 >> ../../backend-update-summary.md || echo "All packages up to date" >> ../../backend-update-summary.md
+
+      - name: Upload backend update summary
+        uses: actions/upload-artifact@v3
+        with:
+          name: backend-update-summary
+          path: backend-update-summary.md
+
+  # Job 3: Update Frontend Dependencies
+  update-frontend:
+    name: Update Frontend Dependencies
+    runs-on: ubuntu-latest
+    needs: [check-updates]
+    if: needs.check-updates.outputs.frontend-updates == 'true'
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Update dependencies based on type
+        working-directory: ./ui
+        run: |
+          case "${{ inputs.update_type || 'patch' }}" in
+            "patch")
+              # Update patch versions only
+              npm update
+              ;;
+            "minor")
+              # Use npm-check-updates for minor updates
+              npx npm-check-updates -u --target minor
+              npm install
+              ;;
+            "major")
+              # Allow major version updates (more risky)
+              npx npm-check-updates -u
+              npm install
+              ;;
+            "security-only")
+              # Only fix security vulnerabilities
+              npm audit fix
+              ;;
+          esac
+
+      - name: Run tests after update
+        working-directory: ./ui
+        run: |
+          # Run linting
+          npm run lint || echo "Linting warnings detected"
+          
+          # Run type checking
+          npm run type-check || echo "Type checking issues detected"
+          
+          # Try to build
+          npm run build
+
+      - name: Check for breaking changes
+        working-directory: ./ui
+        run: |
+          # Check if Next.js app starts without errors
+          timeout 30 npm run dev &
+          sleep 10
+          if curl -f http://localhost:3000 2>/dev/null; then
+            echo "✅ Frontend starts successfully"
+          else
+            echo "⚠️  Frontend may have issues - manual review recommended"
+          fi
+          pkill -f "npm run dev" || true
+
+      - name: Generate frontend update summary
+        working-directory: ./ui
+        run: |
+          echo "# Frontend Dependency Updates" > ../frontend-update-summary.md
+          echo "" >> ../frontend-update-summary.md
+          echo "## Updated Packages" >> ../frontend-update-summary.md
+          npm outdated --json 2>/dev/null | jq -r 'to_entries[] | "- \(.key): \(.value.current) → \(.value.wanted)"' >> ../frontend-update-summary.md || echo "All packages up to date" >> ../frontend-update-summary.md
+
+      - name: Upload frontend update summary
+        uses: actions/upload-artifact@v3
+        with:
+          name: frontend-update-summary
+          path: frontend-update-summary.md
+
+  # Job 4: Security Scan After Updates
+  security-scan-post-update:
+    name: Security Scan After Updates
+    runs-on: ubuntu-latest
+    needs: [update-backend, update-frontend]
+    if: always() && (needs.update-backend.result == 'success' || needs.update-frontend.result == 'success')
+    
+    steps:
+      - name: Checkout updated code
+        uses: actions/checkout@v4
+
+      - name: Download update summaries
+        uses: actions/download-artifact@v3
+        with:
+          path: update-summaries/
+
+      - name: Run security scans
+        uses: ./.github/workflows/security-scan.yml
+        secrets: inherit
+
+  # Job 5: Create Pull Request
+  create-pr:
+    name: Create Dependency Update PR
+    runs-on: ubuntu-latest
+    needs: [check-updates, update-backend, update-frontend, security-scan-post-update]
+    if: always() && (needs.update-backend.result == 'success' || needs.update-frontend.result == 'success')
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download update summaries
+        uses: actions/download-artifact@v3
+        with:
+          path: update-summaries/
+
+      - name: Configure Git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Create branch and commit changes
+        run: |
+          # Create branch name based on update type and date
+          UPDATE_TYPE="${{ inputs.update_type || 'scheduled' }}"
+          BRANCH_NAME="deps/automated-${UPDATE_TYPE}-updates-$(date +%Y%m%d)"
+          
+          git checkout -b "$BRANCH_NAME"
+          
+          # Add all changes
+          git add -A
+          
+          # Check if there are changes to commit
+          if git diff --staged --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          
+          # Commit changes
+          git commit -m "chore: automated dependency updates ($UPDATE_TYPE)
+
+- Update type: $UPDATE_TYPE
+- Component: ${{ inputs.component || 'all' }}
+- Date: $(date -u +%Y-%m-%d)
+
+Updates applied:
+$([ -f update-summaries/backend-update-summary/backend-update-summary.md ] && cat update-summaries/backend-update-summary/backend-update-summary.md | head -10 || echo '- No backend updates')
+$([ -f update-summaries/frontend-update-summary/frontend-update-summary.md ] && cat update-summaries/frontend-update-summary/frontend-update-summary.md | head -10 || echo '- No frontend updates')
+
+Automated by GitHub Actions"
+          
+          # Push branch
+          git push origin "$BRANCH_NAME"
+          echo "BRANCH_NAME=$BRANCH_NAME" >> $GITHUB_ENV
+
+      - name: Create Pull Request
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const branchName = process.env.BRANCH_NAME;
+            if (!branchName) {
+              console.log('No branch created - no changes to commit');
+              return;
+            }
+            
+            const updateType = '${{ inputs.update_type || 'scheduled' }}';
+            const component = '${{ inputs.component || 'all' }}';
+            const hasSecurityUpdates = '${{ needs.check-updates.outputs.security-updates }}' === 'true';
+            
+            let title = `🔧 Automated ${updateType} dependency updates`;
+            if (component !== 'all') {
+              title += ` (${component})`;
+            }
+            if (hasSecurityUpdates) {
+              title = `🔒 ${title} - Security Updates Included`;
+            }
+            
+            const body = `## Automated Dependency Updates
+            
+            This PR contains automated dependency updates performed by GitHub Actions.
+            
+            ### Update Details
+            - **Update Type**: ${updateType}
+            - **Component**: ${component}
+            - **Date**: ${new Date().toISOString().split('T')[0]}
+            - **Security Updates**: ${hasSecurityUpdates ? '✅ Yes' : '❌ No'}
+            
+            ### Changes Included
+            ${hasSecurityUpdates ? '🔒 **Security updates have been applied**' : ''}
+            
+            See attached artifacts for detailed update summaries.
+            
+            ### Verification Steps
+            - [ ] Review dependency changes
+            - [ ] Check for breaking changes in changelog
+            - [ ] Verify security scan results
+            - [ ] Run full test suite
+            - [ ] Deploy to development environment for testing
+            
+            ### Rollback Plan
+            If issues are discovered:
+            1. Close this PR without merging
+            2. Manual review of specific dependency updates required
+            3. Create targeted updates for critical security fixes only
+            
+            ---
+            *This PR was automatically created by the dependency update workflow.*
+            *Please review carefully before merging.*`;
+            
+            const { data: pr } = await github.rest.pulls.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: title,
+              head: branchName,
+              base: 'develop',
+              body: body,
+              draft: hasSecurityUpdates ? false : true // Security updates aren't drafts
+            });
+            
+            // Add labels
+            const labels = ['dependencies', 'automated'];
+            if (hasSecurityUpdates) {
+              labels.push('security');
+            }
+            if (updateType === 'major') {
+              labels.push('breaking-change');
+            }
+            
+            await github.rest.issues.addLabels({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: pr.number,
+              labels: labels
+            });
+            
+            console.log(`Created PR #${pr.number}: ${title}`);
+
+  # Job 6: Cleanup on Failure
+  cleanup-on-failure:
+    name: Cleanup on Failure
+    runs-on: ubuntu-latest
+    needs: [update-backend, update-frontend, create-pr]
+    if: failure()
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Clean up failed branches
+        run: |
+          # Find and delete any branches created by this run that failed
+          FAILED_BRANCHES=$(git branch -r | grep "origin/deps/automated-.*-$(date +%Y%m%d)" || echo "")
+          
+          if [ -n "$FAILED_BRANCHES" ]; then
+            echo "Cleaning up failed branches:"
+            echo "$FAILED_BRANCHES"
+            
+            for branch in $FAILED_BRANCHES; do
+              branch_name=$(echo "$branch" | sed 's/origin\///')
+              git push origin --delete "$branch_name" || true
+            done
+          fi
+
+      - name: Create failure notification
+        uses: actions/github-script@v7
+        with:
+          script: |
+            github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: '🚨 Dependency Update Workflow Failed',
+              body: `The automated dependency update workflow failed.
+              
+              **Failure Details:**
+              - Update Type: ${{ inputs.update_type || 'scheduled' }}
+              - Component: ${{ inputs.component || 'all' }}
+              - Workflow Run: ${context.runId}
+              
+              **Manual Action Required:**
+              1. Review the failed workflow logs
+              2. Check for dependency conflicts
+              3. Consider running updates manually
+              4. Update security dependencies as priority
+              
+              This issue will be automatically closed when the next successful update runs.`,
+              labels: ['bug', 'dependencies', 'automated']
+            });
+
+  # Job 7: Notification Summary
+  notify-summary:
+    name: Dependency Update Summary
+    runs-on: ubuntu-latest
+    needs: [check-updates, update-backend, update-frontend, create-pr]
+    if: always()
+    
+    steps:
+      - name: Generate summary
+        run: |
+          echo "# Dependency Update Workflow Summary" > summary.md
+          echo "" >> summary.md
+          echo "**Date:** $(date -u +%Y-%m-%d)" >> summary.md
+          echo "**Update Type:** ${{ inputs.update_type || 'scheduled' }}" >> summary.md
+          echo "**Component:** ${{ inputs.component || 'all' }}" >> summary.md
+          echo "" >> summary.md
+          echo "## Results" >> summary.md
+          echo "- Backend Updates: ${{ needs.check-updates.outputs.backend-updates == 'true' && '✅ Applied' || '❌ None' }}" >> summary.md
+          echo "- Frontend Updates: ${{ needs.check-updates.outputs.frontend-updates == 'true' && '✅ Applied' || '❌ None' }}" >> summary.md
+          echo "- Security Updates: ${{ needs.check-updates.outputs.security-updates == 'true' && '🔒 Required' || '✅ None' }}" >> summary.md
+          echo "- PR Created: ${{ needs.create-pr.result == 'success' && '✅ Yes' || '❌ No' }}" >> summary.md
+          echo "" >> summary.md
+          echo "## Status" >> summary.md
+          
+          if [ "${{ needs.create-pr.result }}" = "success" ]; then
+            echo "🎉 Dependency updates completed successfully!" >> summary.md
+          elif [ "${{ needs.check-updates.outputs.backend-updates }}" = "false" ] && [ "${{ needs.check-updates.outputs.frontend-updates }}" = "false" ]; then
+            echo "✅ All dependencies are up to date!" >> summary.md
+          else
+            echo "❌ Dependency update workflow encountered issues." >> summary.md
+          fi
+
+      - name: Upload summary
+        uses: actions/upload-artifact@v3
+        with:
+          name: dependency-update-summary
+          path: summary.md

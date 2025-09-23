@@ -1,0 +1,250 @@
+# Nova Forge Monitoring Stack - Alertmanager Configuration
+# Alert management and notification routing for Nova Forge platform
+
+global:
+  # SMTP configuration for email notifications
+  smtp_smarthost: 'smtp.gmail.com:587'
+  smtp_from: 'alerts@novaforge.dev'
+  smtp_auth_username: '${SMTP_USERNAME}'
+  smtp_auth_password: '${SMTP_PASSWORD}'
+  smtp_require_tls: true
+
+  # Slack webhook URL
+  slack_api_url: '${SLACK_WEBHOOK_URL}'
+
+  # PagerDuty integration key
+  pagerduty_url: 'https://events.pagerduty.com/v2/enqueue'
+
+# Alert routing tree
+route:
+  group_by: ['alertname', 'cluster', 'service']
+  group_wait: 10s
+  group_interval: 10s
+  repeat_interval: 1h
+  receiver: 'web.hook'
+
+  routes:
+    # Critical alerts go to PagerDuty and Slack
+    - match:
+        severity: critical
+      receiver: 'critical-alerts'
+      group_wait: 5s
+      repeat_interval: 5m
+      continue: true
+
+    # Trading system alerts
+    - match:
+        service: trading
+      receiver: 'trading-team'
+      group_interval: 5m
+      repeat_interval: 30m
+
+    # Infrastructure alerts
+    - match:
+        service: infrastructure
+      receiver: 'platform-team'
+      group_interval: 5m
+      repeat_interval: 1h
+
+    # Database alerts
+    - match:
+        service: database
+      receiver: 'database-team'
+      group_interval: 5m
+      repeat_interval: 30m
+
+    # Application alerts
+    - match:
+        service: application
+      receiver: 'development-team'
+      group_interval: 10m
+      repeat_interval: 1h
+
+    # Business hours vs after hours routing
+    - match:
+        severity: warning
+      receiver: 'business-hours-warnings'
+      active_time_intervals:
+        - business-hours
+
+    - match:
+        severity: warning
+      receiver: 'after-hours-warnings'
+      active_time_intervals:
+        - after-hours
+
+# Time intervals for routing
+time_intervals:
+  - name: business-hours
+    time_intervals:
+      - times:
+          - start_time: '09:00'
+            end_time: '17:00'
+        weekdays: ['monday:friday']
+        location: 'America/New_York'
+
+  - name: after-hours
+    time_intervals:
+      - times:
+          - start_time: '17:01'
+            end_time: '08:59'
+        weekdays: ['monday:friday']
+        location: 'America/New_York'
+      - weekdays: ['saturday', 'sunday']
+        location: 'America/New_York'
+
+# Inhibition rules to reduce noise
+inhibit_rules:
+  # Inhibit any warning if the same alert is already critical
+  - source_match:
+      severity: 'critical'
+    target_match:
+      severity: 'warning'
+    equal: ['alertname', 'cluster', 'service']
+
+  # Inhibit node alerts if the node is down
+  - source_match:
+      alertname: 'NodeDown'
+    target_match_re:
+      alertname: '^(HighCPUUsage|HighMemoryUsage|DiskSpaceLow)$'
+    equal: ['instance']
+
+  # Inhibit service alerts if the entire pod is down
+  - source_match:
+      alertname: 'PodNotReady'
+    target_match_re:
+      alertname: '^(HighHTTPErrorRate|HighResponseTime)$'
+    equal: ['pod', 'namespace']
+
+# Notification receivers
+receivers:
+  # Default webhook receiver
+  - name: 'web.hook'
+    webhook_configs:
+      - url: 'http://webhook-service:5000/alerts'
+        send_resolved: true
+        http_config:
+          basic_auth:
+            username: '${WEBHOOK_USERNAME}'
+            password: '${WEBHOOK_PASSWORD}'
+
+  # Critical alerts - PagerDuty and Slack
+  - name: 'critical-alerts'
+    pagerduty_configs:
+      - routing_key: '${PAGERDUTY_ROUTING_KEY}'
+        description: '{{ range .Alerts }}{{ .Annotations.summary }}{{ end }}'
+        severity: '{{ .GroupLabels.severity }}'
+        details:
+          firing: '{{ .Alerts.Firing | len }}'
+          resolved: '{{ .Alerts.Resolved | len }}'
+          environment: '{{ .GroupLabels.environment }}'
+          service: '{{ .GroupLabels.service }}'
+    slack_configs:
+      - api_url: '${SLACK_WEBHOOK_URL}'
+        channel: '#alerts-critical'
+        title: '🚨 Critical Alert: {{ .GroupLabels.alertname }}'
+        text: '{{ range .Alerts }}{{ .Annotations.description }}{{ end }}'
+        color: 'danger'
+        send_resolved: true
+
+  # Trading team notifications
+  - name: 'trading-team'
+    email_configs:
+      - to: 'trading-team@novaforge.dev'
+        subject: '💹 Nova Forge Trading Alert: {{ .GroupLabels.alertname }}'
+        body: |
+          {{ range .Alerts }}
+          Alert: {{ .Annotations.summary }}
+          Description: {{ .Annotations.description }}
+          Environment: {{ .Labels.environment }}
+          Service: {{ .Labels.service }}
+          Severity: {{ .Labels.severity }}
+          Started: {{ .StartsAt }}
+          {{ end }}
+    slack_configs:
+      - api_url: '${SLACK_WEBHOOK_URL}'
+        channel: '#trading-alerts'
+        title: '💹 Trading Alert: {{ .GroupLabels.alertname }}'
+        text: '{{ range .Alerts }}{{ .Annotations.description }}{{ end }}'
+        color: 'warning'
+
+  # Platform team notifications
+  - name: 'platform-team'
+    email_configs:
+      - to: 'platform-team@novaforge.dev'
+        subject: '🔧 Nova Forge Infrastructure Alert: {{ .GroupLabels.alertname }}'
+        body: |
+          {{ range .Alerts }}
+          Alert: {{ .Annotations.summary }}
+          Description: {{ .Annotations.description }}
+          Instance: {{ .Labels.instance }}
+          Severity: {{ .Labels.severity }}
+          Started: {{ .StartsAt }}
+          {{ end }}
+    slack_configs:
+      - api_url: '${SLACK_WEBHOOK_URL}'
+        channel: '#platform-alerts'
+        title: '🔧 Infrastructure Alert: {{ .GroupLabels.alertname }}'
+
+  # Database team notifications
+  - name: 'database-team'
+    email_configs:
+      - to: 'database-team@novaforge.dev'
+        subject: '🗄️ Nova Forge Database Alert: {{ .GroupLabels.alertname }}'
+        body: |
+          {{ range .Alerts }}
+          Alert: {{ .Annotations.summary }}
+          Description: {{ .Annotations.description }}
+          Database: {{ .Labels.job }}
+          Severity: {{ .Labels.severity }}
+          Started: {{ .StartsAt }}
+          {{ end }}
+    slack_configs:
+      - api_url: '${SLACK_WEBHOOK_URL}'
+        channel: '#database-alerts'
+        title: '🗄️ Database Alert: {{ .GroupLabels.alertname }}'
+
+  # Development team notifications
+  - name: 'development-team'
+    email_configs:
+      - to: 'dev-team@novaforge.dev'
+        subject: '🚀 Nova Forge Application Alert: {{ .GroupLabels.alertname }}'
+        body: |
+          {{ range .Alerts }}
+          Alert: {{ .Annotations.summary }}
+          Description: {{ .Annotations.description }}
+          Application: {{ .Labels.job }}
+          Severity: {{ .Labels.severity }}
+          Started: {{ .StartsAt }}
+          {{ end }}
+    slack_configs:
+      - api_url: '${SLACK_WEBHOOK_URL}'
+        channel: '#dev-alerts'
+        title: '🚀 Application Alert: {{ .GroupLabels.alertname }}'
+
+  # Business hours warnings
+  - name: 'business-hours-warnings'
+    slack_configs:
+      - api_url: '${SLACK_WEBHOOK_URL}'
+        channel: '#alerts-warnings'
+        title: '⚠️ Warning: {{ .GroupLabels.alertname }}'
+        text: '{{ range .Alerts }}{{ .Annotations.description }}{{ end }}'
+        color: 'warning'
+
+  # After hours warnings (email only)
+  - name: 'after-hours-warnings'
+    email_configs:
+      - to: 'oncall@novaforge.dev'
+        subject: '⚠️ Nova Forge Warning: {{ .GroupLabels.alertname }}'
+        body: |
+          {{ range .Alerts }}
+          Alert: {{ .Annotations.summary }}
+          Description: {{ .Annotations.description }}
+          Service: {{ .Labels.service }}
+          Severity: {{ .Labels.severity }}
+          Started: {{ .StartsAt }}
+          {{ end }}
+
+# Template files for custom notification formats
+templates:
+  - '/etc/alertmanager/templates/*.tmpl'

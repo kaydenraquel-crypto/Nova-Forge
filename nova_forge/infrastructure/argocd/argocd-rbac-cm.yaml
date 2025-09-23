@@ -1,0 +1,151 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-rbac-cm
+  namespace: argocd
+  labels:
+    app.kubernetes.io/name: argocd-rbac-cm
+    app.kubernetes.io/part-of: argocd
+data:
+  # Default policy - users have readonly access by default
+  policy.default: role:readonly
+
+  # Scopes for OIDC groups
+  scopes: '[groups, email]'
+
+  # RBAC policy
+  policy.csv: |
+    # ====================
+    # Roles Definition
+    # ====================
+
+    # Admin Role - Full access to everything
+    p, role:admin, applications, *, */*, allow
+    p, role:admin, clusters, *, *, allow
+    p, role:admin, repositories, *, *, allow
+    p, role:admin, certificates, *, *, allow
+    p, role:admin, projects, *, *, allow
+    p, role:admin, accounts, *, *, allow
+    p, role:admin, gpgkeys, *, *, allow
+    p, role:admin, logs, *, */*, allow
+    p, role:admin, exec, *, */*, allow
+    p, role:admin, extensions, *, *, allow
+
+    # SRE Role - Production operations
+    p, role:sre, applications, get, */*, allow
+    p, role:sre, applications, list, */*, allow
+    p, role:sre, applications, sync, */*, allow
+    p, role:sre, applications, action/*, */*, allow
+    p, role:sre, clusters, get, *, allow
+    p, role:sre, clusters, list, *, allow
+    p, role:sre, repositories, get, *, allow
+    p, role:sre, repositories, list, *, allow
+    p, role:sre, projects, get, *, allow
+    p, role:sre, projects, list, *, allow
+    p, role:sre, logs, get, */*, allow
+    p, role:sre, exec, create, nova-forge-dev/*, allow
+    p, role:sre, exec, create, nova-forge-staging/*, allow
+    # No exec in production
+
+    # Developer Role - Development environment access
+    p, role:developer, applications, get, nova-forge-dev/*, allow
+    p, role:developer, applications, list, nova-forge-dev/*, allow
+    p, role:developer, applications, sync, nova-forge-dev/*, allow
+    p, role:developer, applications, action/*, nova-forge-dev/*, allow
+    p, role:developer, applications, delete, nova-forge-dev/*, allow
+    p, role:developer, applications, create, nova-forge-dev/*, allow
+    p, role:developer, applications, update, nova-forge-dev/*, allow
+    p, role:developer, applications, override, nova-forge-dev/*, allow
+    p, role:developer, repositories, get, *, allow
+    p, role:developer, repositories, list, *, allow
+    p, role:developer, projects, get, nova-forge-dev, allow
+    p, role:developer, logs, get, nova-forge-dev/*, allow
+    p, role:developer, exec, create, nova-forge-dev/*, allow
+
+    # QA Role - Staging environment access
+    p, role:qa, applications, get, nova-forge-staging/*, allow
+    p, role:qa, applications, list, nova-forge-staging/*, allow
+    p, role:qa, applications, sync, nova-forge-staging/*, allow
+    p, role:qa, applications, action/*, nova-forge-staging/*, allow
+    p, role:qa, applications, override, nova-forge-staging/*, allow
+    p, role:qa, projects, get, nova-forge-staging, allow
+    p, role:qa, logs, get, nova-forge-staging/*, allow
+    p, role:qa, exec, create, nova-forge-staging/*, allow
+
+    # Release Manager Role - Production deployment
+    p, role:release-manager, applications, get, */*, allow
+    p, role:release-manager, applications, list, */*, allow
+    p, role:release-manager, applications, sync, nova-forge-prod/*, allow
+    p, role:release-manager, applications, action/Rollback, nova-forge-prod/*, allow
+    p, role:release-manager, projects, get, *, allow
+    p, role:release-manager, projects, list, *, allow
+    p, role:release-manager, repositories, get, *, allow
+    p, role:release-manager, repositories, list, *, allow
+    p, role:release-manager, logs, get, nova-forge-prod/*, allow
+
+    # Security Team Role - Audit and compliance
+    p, role:security, applications, get, */*, allow
+    p, role:security, applications, list, */*, allow
+    p, role:security, clusters, get, *, allow
+    p, role:security, clusters, list, *, allow
+    p, role:security, repositories, get, *, allow
+    p, role:security, repositories, list, *, allow
+    p, role:security, projects, get, *, allow
+    p, role:security, projects, list, *, allow
+    p, role:security, certificates, get, *, allow
+    p, role:security, certificates, list, *, allow
+    p, role:security, gpgkeys, get, *, allow
+    p, role:security, gpgkeys, list, *, allow
+    p, role:security, logs, get, */*, allow
+
+    # Viewer Role - Read-only access
+    p, role:viewer, applications, get, */*, allow
+    p, role:viewer, applications, list, */*, allow
+    p, role:viewer, clusters, get, *, allow
+    p, role:viewer, clusters, list, *, allow
+    p, role:viewer, repositories, get, *, allow
+    p, role:viewer, repositories, list, *, allow
+    p, role:viewer, projects, get, *, allow
+    p, role:viewer, projects, list, *, allow
+
+    # Emergency Role - Break-glass access
+    p, role:emergency, *, *, */*, allow
+
+    # ====================
+    # Group Bindings
+    # ====================
+
+    # OIDC Groups
+    g, nova-forge:admins, role:admin
+    g, nova-forge:sre-team, role:sre
+    g, nova-forge:developers, role:developer
+    g, nova-forge:qa-team, role:qa
+    g, nova-forge:release-managers, role:release-manager
+    g, nova-forge:security-team, role:security
+    g, nova-forge:viewers, role:viewer
+    g, nova-forge:emergency-response, role:emergency
+
+    # Service Accounts
+    g, argocd-manager, role:admin
+    g, ci-bot, role:developer
+    g, monitoring-bot, role:viewer
+
+    # ====================
+    # Special Permissions
+    # ====================
+
+    # CI/CD Pipeline - can sync dev and staging
+    p, ci-bot, applications, sync, nova-forge-dev/*, allow
+    p, ci-bot, applications, sync, nova-forge-staging/*, allow
+    p, ci-bot, applications, get, */*, allow
+    p, ci-bot, applications, list, */*, allow
+
+    # Monitoring Bot - read-only access to everything
+    p, monitoring-bot, applications, get, */*, allow
+    p, monitoring-bot, applications, list, */*, allow
+    p, monitoring-bot, logs, get, */*, allow
+    p, monitoring-bot, projects, get, *, allow
+    p, monitoring-bot, projects, list, *, allow
+
+  # Match mode for RBAC rules
+  policy.matchMode: glob

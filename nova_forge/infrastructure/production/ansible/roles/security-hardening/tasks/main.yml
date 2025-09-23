@@ -1,0 +1,429 @@
+# Security Hardening Tasks
+# Comprehensive security configuration for production environment
+
+---
+- name: Create security namespace
+  kubernetes.core.k8s:
+    name: security
+    api_version: v1
+    kind: Namespace
+    state: present
+    definition:
+      metadata:
+        labels:
+          pod-security.kubernetes.io/enforce: restricted
+          pod-security.kubernetes.io/audit: restricted
+          pod-security.kubernetes.io/warn: restricted
+
+- name: Install Falco for runtime security
+  kubernetes.core.helm:
+    name: falco
+    chart_ref: falcosecurity/falco
+    release_namespace: security
+    create_namespace: false
+    values:
+      falco:
+        grpc:
+          enabled: true
+        grpcOutput:
+          enabled: true
+        webserver:
+          enabled: true
+        syscallEventDrops:
+          actions:
+            - log
+            - alert
+        programOutput:
+          enabled: true
+          keepAlive: false
+          program: |
+            jq '{time: now | strftime("%Y-%m-%dT%H:%M:%S.%fZ"), rule: .rule, priority: .priority, message: .output}' | curl -X POST http://falco-exporter:9376/webhook -H "Content-Type: application/json" -d @-
+      driver:
+        kind: ebpf
+      collectors:
+        enabled: true
+      resources:
+        requests:
+          cpu: 100m
+          memory: 512Mi
+        limits:
+          cpu: 200m
+          memory: 1024Mi
+
+- name: Install OPA Gatekeeper for policy enforcement
+  kubernetes.core.helm:
+    name: gatekeeper
+    chart_ref: gatekeeper/gatekeeper
+    release_namespace: gatekeeper-system
+    create_namespace: true
+    values:
+      replicas: 3
+      auditInterval: 60
+      constraintViolationsLimit: 20
+      auditFromCache: false
+      disableValidatingAdmissionWebhook: false
+      validatingAdmissionWebhook:
+        failurePolicy: Fail
+        namespaceSelector:
+          matchExpressions:
+            - key: admission.gatekeeper.sh/ignore
+              operator: DoesNotExist
+      resources:
+        requests:
+          cpu: 100m
+          memory: 256Mi
+        limits:
+          cpu: 1000m
+          memory: 512Mi
+
+- name: Apply security policies
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ item }}"
+  loop:
+    # Pod Security Policy
+    - apiVersion: kyverno.io/v1
+      kind: ClusterPolicy
+      metadata:
+        name: require-pod-security-standards
+      spec:
+        validationFailureAction: enforce
+        background: true
+        rules:
+        - name: check-security-context
+          match:
+            any:
+            - resources:
+                kinds:
+                - Pod
+          validate:
+            message: "Pod must define security context"
+            pattern:
+              spec:
+                securityContext:
+                  runAsNonRoot: true
+                  runAsUser: ">1000"
+                  fsGroup: ">1000"
+                containers:
+                - securityContext:
+                    allowPrivilegeEscalation: false
+                    capabilities:
+                      drop:
+                      - ALL
+                    readOnlyRootFilesystem: true
+                    runAsNonRoot: true
+
+    # Network Policy - Default Deny
+    - apiVersion: networking.k8s.io/v1
+      kind: NetworkPolicy
+      metadata:
+        name: default-deny-all
+        namespace: "{{ app_namespace }}"
+      spec:
+        podSelector: {}
+        policyTypes:
+        - Ingress
+        - Egress
+
+    # Network Policy - Allow DNS
+    - apiVersion: networking.k8s.io/v1
+      kind: NetworkPolicy
+      metadata:
+        name: allow-dns
+        namespace: "{{ app_namespace }}"
+      spec:
+        podSelector: {}
+        policyTypes:
+        - Egress
+        egress:
+        - to: []
+          ports:
+          - protocol: UDP
+            port: 53
+          - protocol: TCP
+            port: 53
+
+    # Network Policy - Allow application traffic
+    - apiVersion: networking.k8s.io/v1
+      kind: NetworkPolicy
+      metadata:
+        name: allow-app-traffic
+        namespace: "{{ app_namespace }}"
+      spec:
+        podSelector:
+          matchLabels:
+            app: nova-forge-backend
+        policyTypes:
+        - Ingress
+        - Egress
+        ingress:
+        - from:
+          - podSelector:
+              matchLabels:
+                app: nova-forge-frontend
+          - namespaceSelector:
+              matchLabels:
+                name: ingress-nginx
+          ports:
+          - protocol: TCP
+            port: 8080
+        egress:
+        - to:
+          - podSelector:
+              matchLabels:
+                app: postgres
+          ports:
+          - protocol: TCP
+            port: 5432
+        - to:
+          - podSelector:
+              matchLabels:
+                app: redis
+          ports:
+          - protocol: TCP
+            port: 6379
+
+- name: Install Kyverno for policy management
+  kubernetes.core.helm:
+    name: kyverno
+    chart_ref: kyverno/kyverno
+    release_namespace: kyverno
+    create_namespace: true
+    values:
+      replicaCount: 3
+      config:
+        webhooks:
+          - namespaceSelector:
+              matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: NotIn
+                values:
+                - kube-system
+                - kyverno
+      resources:
+        limits:
+          memory: 384Mi
+        requests:
+          memory: 128Mi
+          cpu: 100m
+
+- name: Apply image scanning policies
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: kyverno.io/v1
+      kind: ClusterPolicy
+      metadata:
+        name: verify-image-signatures
+      spec:
+        validationFailureAction: enforce
+        background: false
+        rules:
+        - name: verify-signature
+          match:
+            any:
+            - resources:
+                kinds:
+                - Pod
+          verifyImages:
+          - imageReferences:
+            - "{{ container_registry.aws_ecr.repository_prefix }}/*"
+            attestors:
+            - count: 1
+              entries:
+              - keys:
+                  publicKeys: |-
+                    -----BEGIN PUBLIC KEY-----
+                    {{ vault_image_signing_public_key }}
+                    -----END PUBLIC KEY-----
+
+- name: Create RBAC policies
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ item }}"
+  loop:
+    # Service Account for Nova Forge
+    - apiVersion: v1
+      kind: ServiceAccount
+      metadata:
+        name: nova-forge-sa
+        namespace: "{{ app_namespace }}"
+      automountServiceAccountToken: false
+
+    # Role for Nova Forge application
+    - apiVersion: rbac.authorization.k8s.io/v1
+      kind: Role
+      metadata:
+        name: nova-forge-role
+        namespace: "{{ app_namespace }}"
+      rules:
+      - apiGroups: [""]
+        resources: ["configmaps", "secrets"]
+        verbs: ["get", "list"]
+      - apiGroups: [""]
+        resources: ["pods"]
+        verbs: ["get", "list", "watch"]
+
+    # RoleBinding for Nova Forge
+    - apiVersion: rbac.authorization.k8s.io/v1
+      kind: RoleBinding
+      metadata:
+        name: nova-forge-binding
+        namespace: "{{ app_namespace }}"
+      subjects:
+      - kind: ServiceAccount
+        name: nova-forge-sa
+        namespace: "{{ app_namespace }}"
+      roleRef:
+        kind: Role
+        name: nova-forge-role
+        apiGroup: rbac.authorization.k8s.io
+
+- name: Install security monitoring tools
+  kubernetes.core.helm:
+    name: "{{ item.name }}"
+    chart_ref: "{{ item.chart }}"
+    release_namespace: "{{ item.namespace }}"
+    create_namespace: true
+    values: "{{ item.values }}"
+  loop:
+    - name: trivy-operator
+      chart: aqua/trivy-operator
+      namespace: security
+      values:
+        operator:
+          scanJobTolerations:
+          - key: node-role.kubernetes.io/master
+            operator: Exists
+            effect: NoSchedule
+        serviceMonitor:
+          enabled: true
+        trivy:
+          ignoreUnfixed: true
+          resources:
+            requests:
+              cpu: 100m
+              memory: 100M
+            limits:
+              cpu: 500m
+              memory: 500M
+
+- name: Configure audit logging
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: audit-policy
+        namespace: kube-system
+      data:
+        audit-policy.yaml: |
+          apiVersion: audit.k8s.io/v1
+          kind: Policy
+          rules:
+          - level: Metadata
+            namespaces: ["{{ app_namespace }}", "monitoring", "security"]
+            resources:
+            - group: ""
+              resources: ["secrets", "configmaps"]
+            - group: "apps"
+              resources: ["deployments", "replicasets"]
+          - level: RequestResponse
+            resources:
+            - group: ""
+              resources: ["pods/exec", "pods/portforward", "pods/proxy", "services/proxy"]
+          - level: Request
+            resources:
+            - group: "rbac.authorization.k8s.io"
+              resources: ["roles", "rolebindings", "clusterroles", "clusterrolebindings"]
+
+- name: Apply admission controller policies
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ item }}"
+  loop:
+    # Prevent privileged containers
+    - apiVersion: kyverno.io/v1
+      kind: ClusterPolicy
+      metadata:
+        name: disallow-privileged-containers
+      spec:
+        validationFailureAction: enforce
+        background: true
+        rules:
+        - name: check-privileged
+          match:
+            any:
+            - resources:
+                kinds:
+                - Pod
+          validate:
+            message: "Privileged containers are not allowed"
+            pattern:
+              spec:
+                =(securityContext):
+                  =(privileged): "false"
+                containers:
+                - =(securityContext):
+                    =(privileged): "false"
+
+    # Require resource limits
+    - apiVersion: kyverno.io/v1
+      kind: ClusterPolicy
+      metadata:
+        name: require-pod-resources
+      spec:
+        validationFailureAction: enforce
+        background: true
+        rules:
+        - name: validate-resources
+          match:
+            any:
+            - resources:
+                kinds:
+                - Pod
+          validate:
+            message: "Resource requests and limits are required"
+            pattern:
+              spec:
+                containers:
+                - name: "*"
+                  resources:
+                    requests:
+                      memory: "?*"
+                      cpu: "?*"
+                    limits:
+                      memory: "?*"
+                      cpu: "?*"
+
+- name: Configure secret management
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: external-secrets.io/v1beta1
+      kind: SecretStore
+      metadata:
+        name: aws-secrets-manager
+        namespace: "{{ app_namespace }}"
+      spec:
+        provider:
+          aws:
+            service: SecretsManager
+            region: "{{ aws_primary_region }}"
+            auth:
+              jwt:
+                serviceAccountRef:
+                  name: external-secrets-sa
+
+- name: Display security configuration status
+  debug:
+    msg: |
+      Security hardening completed successfully:
+      - Falco runtime security installed
+      - OPA Gatekeeper policy enforcement enabled
+      - Network policies configured
+      - RBAC policies applied
+      - Image scanning configured
+      - Audit logging enabled
+      - Admission controllers configured

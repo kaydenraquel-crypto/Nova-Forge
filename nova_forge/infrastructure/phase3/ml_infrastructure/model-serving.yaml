@@ -1,0 +1,688 @@
+# ML Model Serving Infrastructure for Nova Forge
+# Part of DEVOPS-003: Phase 3 Infrastructure Preparation
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ml-system
+  labels:
+    app.kubernetes.io/name: ml-system
+    app.kubernetes.io/component: machine-learning
+
+---
+# Seldon Core Operator for ML Model Serving
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: seldon-controller-manager
+  namespace: ml-system
+  labels:
+    app.kubernetes.io/name: seldon-core
+    app.kubernetes.io/component: controller
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: seldon-core
+      app.kubernetes.io/component: controller
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: seldon-core
+        app.kubernetes.io/component: controller
+    spec:
+      serviceAccountName: seldon-manager
+      containers:
+      - name: manager
+        image: seldonio/seldon-core-operator:1.17.1
+        command:
+        - /manager
+        args:
+        - --webhook-port=8443
+        - --create-resources=true
+        env:
+        - name: WATCH_NAMESPACE
+          value: ""
+        - name: RELATED_IMAGE_EXECUTOR
+          value: "seldonio/seldon-core-executor:1.17.1"
+        - name: RELATED_IMAGE_STORAGE_INITIALIZER
+          value: "seldonio/rclone-storage-initializer:1.17.1"
+        - name: RELATED_IMAGE_SKLEARNSERVER
+          value: "seldonio/mlserver:1.3.5-sklearn"
+        - name: RELATED_IMAGE_XGBOOSTSERVER
+          value: "seldonio/mlserver:1.3.5-xgboost"
+        - name: RELATED_IMAGE_MLFLOWSERVER
+          value: "seldonio/mlflowserver:1.17.1"
+        - name: MANAGER_CREATE_RESOURCES
+          value: "true"
+        ports:
+        - containerPort: 8080
+          name: metrics
+        - containerPort: 8443
+          name: webhook
+        resources:
+          requests:
+            memory: "128Mi"
+            cpu: "100m"
+          limits:
+            memory: "256Mi"
+            cpu: "200m"
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: seldon-manager
+  namespace: ml-system
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: seldon-manager
+rules:
+- apiGroups: [""]
+  resources: ["pods", "services", "endpoints", "persistentvolumeclaims", "events", "configmaps", "secrets"]
+  verbs: ["*"]
+- apiGroups: ["apps"]
+  resources: ["deployments", "daemonsets", "replicasets", "statefulsets"]
+  verbs: ["*"]
+- apiGroups: ["machinelearning.seldon.io"]
+  resources: ["*"]
+  verbs: ["*"]
+- apiGroups: ["networking.k8s.io"]
+  resources: ["ingresses", "networkpolicies"]
+  verbs: ["*"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: seldon-manager
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: seldon-manager
+subjects:
+- kind: ServiceAccount
+  name: seldon-manager
+  namespace: ml-system
+
+---
+# MLflow Tracking Server
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mlflow-server
+  namespace: ml-system
+  labels:
+    app.kubernetes.io/name: mlflow-server
+    app.kubernetes.io/component: experiment-tracking
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mlflow-server
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mlflow-server
+        app.kubernetes.io/component: experiment-tracking
+    spec:
+      containers:
+      - name: mlflow-server
+        image: python:3.9
+        command: ["/bin/sh"]
+        args:
+        - -c
+        - |
+          pip install mlflow psycopg2-binary boto3
+          mlflow server \
+            --backend-store-uri postgresql://mlflow:mlflow@postgres-mlflow.ml-system.svc.cluster.local:5432/mlflow \
+            --default-artifact-root s3://nova-forge-mlflow-artifacts \
+            --host 0.0.0.0 \
+            --port 5000
+        ports:
+        - containerPort: 5000
+          name: http
+        env:
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: mlflow-s3-secret
+              key: access-key-id
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: mlflow-s3-secret
+              key: secret-access-key
+        - name: AWS_DEFAULT_REGION
+          value: "us-east-1"
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "200m"
+          limits:
+            memory: "1Gi"
+            cpu: "500m"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 5000
+          initialDelaySeconds: 60
+          periodSeconds: 30
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 5000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mlflow-server
+  namespace: ml-system
+  labels:
+    app.kubernetes.io/name: mlflow-server
+spec:
+  type: ClusterIP
+  ports:
+  - port: 5000
+    targetPort: 5000
+    name: http
+  selector:
+    app.kubernetes.io/name: mlflow-server
+
+---
+# PostgreSQL for MLflow backend
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres-mlflow
+  namespace: ml-system
+  labels:
+    app.kubernetes.io/name: postgres-mlflow
+spec:
+  serviceName: postgres-mlflow
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: postgres-mlflow
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: postgres-mlflow
+    spec:
+      containers:
+      - name: postgres
+        image: postgres:15
+        ports:
+        - containerPort: 5432
+          name: postgres
+        env:
+        - name: POSTGRES_DB
+          value: mlflow
+        - name: POSTGRES_USER
+          value: mlflow
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: postgres-mlflow-secret
+              key: password
+        - name: PGDATA
+          value: /var/lib/postgresql/data/pgdata
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "200m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+        volumeMounts:
+        - name: postgres-mlflow-storage
+          mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+  - metadata:
+      name: postgres-mlflow-storage
+    spec:
+      accessModes: ["ReadWriteOnce"]
+      resources:
+        requests:
+          storage: 20Gi
+      storageClassName: gp3
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-mlflow
+  namespace: ml-system
+spec:
+  type: ClusterIP
+  ports:
+  - port: 5432
+    targetPort: 5432
+    name: postgres
+  selector:
+    app.kubernetes.io/name: postgres-mlflow
+
+---
+# Feature Store using Feast
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: feast-server
+  namespace: ml-system
+  labels:
+    app.kubernetes.io/name: feast-server
+    app.kubernetes.io/component: feature-store
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: feast-server
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: feast-server
+        app.kubernetes.io/component: feature-store
+    spec:
+      containers:
+      - name: feast-server
+        image: feastdev/feature-server:0.34.0
+        ports:
+        - containerPort: 6566
+          name: grpc
+        - containerPort: 6567
+          name: http
+        env:
+        - name: FEAST_REGISTRY_PATH
+          value: "/feast/registry.db"
+        - name: FEAST_ONLINE_STORE_TYPE
+          value: "redis"
+        - name: FEAST_ONLINE_STORE_CONNECTION_STRING
+          value: "redis://redis-feast.ml-system.svc.cluster.local:6379"
+        - name: FEAST_OFFLINE_STORE_TYPE
+          value: "file"
+        - name: FEAST_OFFLINE_STORE_PATH
+          value: "/feast/data"
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "200m"
+          limits:
+            memory: "1Gi"
+            cpu: "500m"
+        volumeMounts:
+        - name: feast-data
+          mountPath: /feast
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 6567
+          initialDelaySeconds: 60
+          periodSeconds: 30
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 6567
+          initialDelaySeconds: 30
+          periodSeconds: 10
+      volumes:
+      - name: feast-data
+        persistentVolumeClaim:
+          claimName: feast-data
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: feast-server
+  namespace: ml-system
+  labels:
+    app.kubernetes.io/name: feast-server
+spec:
+  type: ClusterIP
+  ports:
+  - port: 6566
+    targetPort: 6566
+    name: grpc
+  - port: 6567
+    targetPort: 6567
+    name: http
+  selector:
+    app.kubernetes.io/name: feast-server
+
+---
+# Redis for Feast online store
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis-feast
+  namespace: ml-system
+  labels:
+    app.kubernetes.io/name: redis-feast
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: redis-feast
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: redis-feast
+    spec:
+      containers:
+      - name: redis
+        image: redis:7-alpine
+        ports:
+        - containerPort: 6379
+          name: redis
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "100m"
+          limits:
+            memory: "512Mi"
+            cpu: "200m"
+        volumeMounts:
+        - name: redis-data
+          mountPath: /data
+      volumes:
+      - name: redis-data
+        persistentVolumeClaim:
+          claimName: redis-feast-data
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-feast
+  namespace: ml-system
+spec:
+  type: ClusterIP
+  ports:
+  - port: 6379
+    targetPort: 6379
+    name: redis
+  selector:
+    app.kubernetes.io/name: redis-feast
+
+---
+# Jupyter Hub for ML Development
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jupyterhub
+  namespace: ml-system
+  labels:
+    app.kubernetes.io/name: jupyterhub
+    app.kubernetes.io/component: development
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: jupyterhub
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: jupyterhub
+        app.kubernetes.io/component: development
+    spec:
+      containers:
+      - name: jupyterhub
+        image: jupyterhub/k8s-hub:3.0.3
+        ports:
+        - containerPort: 8000
+          name: http
+        env:
+        - name: CONFIGPROXY_AUTH_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: jupyterhub-secret
+              key: proxy-token
+        - name: JUPYTERHUB_CRYPT_KEY
+          valueFrom:
+            secretKeyRef:
+              name: jupyterhub-secret
+              key: crypt-key
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "200m"
+          limits:
+            memory: "1Gi"
+            cpu: "500m"
+        volumeMounts:
+        - name: jupyterhub-config
+          mountPath: /srv/jupyterhub/jupyterhub_config.py
+          subPath: jupyterhub_config.py
+      volumes:
+      - name: jupyterhub-config
+        configMap:
+          name: jupyterhub-config
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: jupyterhub
+  namespace: ml-system
+spec:
+  type: ClusterIP
+  ports:
+  - port: 8000
+    targetPort: 8000
+    name: http
+  selector:
+    app.kubernetes.io/name: jupyterhub
+
+---
+# Model serving example - Nova Forge Test Generation Model
+apiVersion: machinelearning.seldon.io/v1
+kind: SeldonDeployment
+metadata:
+  name: nova-forge-test-generator
+  namespace: ml-system
+  labels:
+    app.kubernetes.io/name: nova-forge-test-generator
+    app.kubernetes.io/component: model-serving
+spec:
+  name: nova-forge-test-generator
+  predictors:
+  - name: default
+    replicas: 2
+    componentSpecs:
+    - spec:
+        containers:
+        - name: test-generator
+          image: nova-forge/test-generator-model:latest
+          env:
+          - name: MODEL_NAME
+            value: "test-generator"
+          - name: MODEL_VERSION
+            value: "v1.0.0"
+          - name: MLFLOW_TRACKING_URI
+            value: "http://mlflow-server.ml-system.svc.cluster.local:5000"
+          resources:
+            requests:
+              memory: "1Gi"
+              cpu: "500m"
+            limits:
+              memory: "2Gi"
+              cpu: "1000m"
+    graph:
+      name: test-generator
+      type: MODEL
+      children: []
+    traffic: 100
+    annotations:
+      prometheus.io/scrape: "true"
+      prometheus.io/port: "6000"
+
+---
+# Performance Predictor Model
+apiVersion: machinelearning.seldon.io/v1
+kind: SeldonDeployment
+metadata:
+  name: nova-forge-performance-predictor
+  namespace: ml-system
+  labels:
+    app.kubernetes.io/name: nova-forge-performance-predictor
+spec:
+  name: nova-forge-performance-predictor
+  predictors:
+  - name: default
+    replicas: 2
+    componentSpecs:
+    - spec:
+        containers:
+        - name: performance-predictor
+          image: nova-forge/performance-predictor:latest
+          env:
+          - name: MODEL_NAME
+            value: "performance-predictor"
+          - name: FEAST_SERVER
+            value: "feast-server.ml-system.svc.cluster.local:6566"
+          resources:
+            requests:
+              memory: "1Gi"
+              cpu: "500m"
+            limits:
+              memory: "2Gi"
+              cpu: "1000m"
+    graph:
+      name: performance-predictor
+      type: MODEL
+    traffic: 100
+
+---
+# Secrets for ML infrastructure
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mlflow-s3-secret
+  namespace: ml-system
+type: Opaque
+data:
+  # Base64 encoded credentials - replace with actual values
+  access-key-id: YWNjZXNzLWtleS1pZA==
+  secret-access-key: c2VjcmV0LWFjY2Vzcy1rZXk=
+
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: postgres-mlflow-secret
+  namespace: ml-system
+type: Opaque
+data:
+  password: bWxmbG93X3Bhc3N3b3Jk  # mlflow_password
+
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: jupyterhub-secret
+  namespace: ml-system
+type: Opaque
+data:
+  proxy-token: cHJveHktdG9rZW4tY2hhbmdlLW1l
+  crypt-key: Y3J5cHQta2V5LWNoYW5nZS1tZQ==
+
+---
+# ConfigMap for JupyterHub
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: jupyterhub-config
+  namespace: ml-system
+data:
+  jupyterhub_config.py: |
+    import os
+
+    # Basic configuration
+    c.JupyterHub.ip = '0.0.0.0'
+    c.JupyterHub.port = 8000
+
+    # Authentication
+    c.JupyterHub.authenticator_class = 'dummyauthenticator.DummyAuthenticator'
+    c.DummyAuthenticator.password = "nova-forge-ml"
+
+    # Spawner configuration for Kubernetes
+    c.JupyterHub.spawner_class = 'kubespawner.KubeSpawner'
+    c.KubeSpawner.image = 'jupyter/scipy-notebook:lab-4.0.8'
+    c.KubeSpawner.cpu_limit = 1
+    c.KubeSpawner.mem_limit = '2G'
+    c.KubeSpawner.storage_pvc_ensure = True
+    c.KubeSpawner.storage_capacity = '10Gi'
+
+    # Environment variables for ML work
+    c.KubeSpawner.environment = {
+        'MLFLOW_TRACKING_URI': 'http://mlflow-server.ml-system.svc.cluster.local:5000',
+        'FEAST_SERVER': 'feast-server.ml-system.svc.cluster.local:6566',
+    }
+
+    # Service configuration
+    c.JupyterHub.services = [
+        {
+            'name': 'cull-idle',
+            'admin': True,
+            'command': [
+                'python3', '-m', 'jupyterhub_idle_culler',
+                '--timeout=3600'
+            ],
+        }
+    ]
+
+---
+# PersistentVolumeClaims
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: feast-data
+  namespace: ml-system
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 50Gi
+  storageClassName: gp3
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: redis-feast-data
+  namespace: ml-system
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi
+  storageClassName: gp3
+
+---
+# ServiceMonitor for Prometheus
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: ml-models
+  namespace: ml-system
+  labels:
+    app.kubernetes.io/name: ml-models
+spec:
+  selector:
+    matchLabels:
+      seldon-deployment-id: nova-forge-test-generator
+  endpoints:
+  - port: http
+    interval: 30s
+    path: /prometheus

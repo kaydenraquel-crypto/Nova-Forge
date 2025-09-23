@@ -1,0 +1,122 @@
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: nova-forge-postgres
+    environment:
+      POSTGRES_DB: nova_forge
+      POSTGRES_USER: nova_forge
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nova_forge_password}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nova_forge -d nova_forge"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    restart: unless-stopped
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: nova-forge-redis
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-nova_forge_redis}
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "--raw", "incr", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    restart: unless-stopped
+
+  # Nova Forge Backend API
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: nova-forge-backend
+    environment:
+      FORGE_ENV: docker
+      FORGE_DATABASE_URL: postgresql://nova_forge:${POSTGRES_PASSWORD:-nova_forge_password}@postgres:5432/nova_forge
+      FORGE_REDIS_URL: redis://:${REDIS_PASSWORD:-nova_forge_redis}@redis:6379/0
+      FORGE_SQL_ECHO: "false"
+      FORGE_LANGGRAPH_ENABLED: "true"
+      FORGE_LANGGRAPH_CHECKPOINT_PATH: /app/data/langgraph_state.sqlite
+      FORGE_ALLOW_MOCK_AGENTS: "true"
+      FORGE_USE_SIMULATED_CONNECTORS: "true"
+      FORGE_CONNECTOR_TIMEOUT_SECONDS: 300
+      # Optional LLM configuration
+      FORGE_LLM_PROVIDER: ${FORGE_LLM_PROVIDER:-}
+      FORGE_LLM_MODEL: ${FORGE_LLM_MODEL:-}
+      FORGE_LLM_API_KEY: ${FORGE_LLM_API_KEY:-}
+    ports:
+      - "8000:8000"
+    volumes:
+      - backend_data:/app/data
+      - ./logs:/app/logs
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  # Nova Forge Frontend UI
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    container_name: nova-forge-frontend
+    environment:
+      NODE_ENV: production
+      NEXT_PUBLIC_API_URL: http://backend:8000
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+    ports:
+      - "3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+  # Jaeger for OpenTelemetry tracing (optional)
+  jaeger:
+    image: jaegertracing/all-in-one:1.50
+    container_name: nova-forge-jaeger
+    environment:
+      COLLECTOR_OTLP_ENABLED: true
+    ports:
+      - "16686:16686"  # Jaeger UI
+      - "14250:14250"  # gRPC
+      - "4317:4317"    # OTLP gRPC receiver
+      - "4318:4318"    # OTLP HTTP receiver
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+  backend_data:
+    driver: local
+
+networks:
+  default:
+    name: nova-forge-network

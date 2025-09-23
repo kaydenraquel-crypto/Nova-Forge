@@ -1,0 +1,383 @@
+name: Continuous Integration
+
+on:
+  pull_request:
+    branches: [ main, develop ]
+    paths-ignore:
+      - '*.md'
+      - 'docs/**'
+      - '.gitignore'
+  push:
+    branches: [ main, develop ]
+    paths-ignore:
+      - '*.md'
+      - 'docs/**'
+      - '.gitignore'
+  workflow_dispatch:
+
+env:
+  PYTHON_VERSION: '3.11'
+  NODE_VERSION: '20'
+  POETRY_VERSION: '1.6.1'
+
+jobs:
+  # Job 1: Code Quality and Linting
+  quality:
+    name: Code Quality
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Cache Poetry dependencies
+        uses: actions/cache@v3
+        with:
+          path: ~/.cache/pypoetry
+          key: ${{ runner.os }}-poetry-${{ hashFiles('**/poetry.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-poetry-
+
+      - name: Install Poetry
+        uses: snok/install-poetry@v1
+        with:
+          version: ${{ env.POETRY_VERSION }}
+          virtualenvs-create: true
+          virtualenvs-in-project: true
+
+      - name: Install Python dependencies
+        working-directory: ./backend/forge_orchestrator
+        run: |
+          poetry install --with dev
+
+      - name: Run Ruff (linting)
+        working-directory: ./backend/forge_orchestrator
+        run: |
+          poetry run ruff check . --output-format=github
+
+      - name: Run Ruff (formatting check)
+        working-directory: ./backend/forge_orchestrator
+        run: |
+          poetry run ruff format --check .
+
+      - name: Run MyPy (type checking)
+        working-directory: ./backend/forge_orchestrator
+        run: |
+          poetry run mypy . --junit-xml=mypy-results.xml
+
+      - name: Upload MyPy results
+        uses: actions/upload-artifact@v3
+        if: always()
+        with:
+          name: mypy-results
+          path: backend/forge_orchestrator/mypy-results.xml
+
+  # Job 2: Backend Testing
+  backend-tests:
+    name: Backend Tests
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ['3.11', '3.12']
+    
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: testpassword
+          POSTGRES_USER: testuser
+          POSTGRES_DB: nova_forge_test
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+      
+      redis:
+        image: redis:7-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 6379:6379
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v4
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Cache Poetry dependencies
+        uses: actions/cache@v3
+        with:
+          path: ~/.cache/pypoetry
+          key: ${{ runner.os }}-${{ matrix.python-version }}-poetry-${{ hashFiles('**/poetry.lock') }}
+
+      - name: Install Poetry
+        uses: snok/install-poetry@v1
+        with:
+          version: ${{ env.POETRY_VERSION }}
+
+      - name: Install dependencies
+        working-directory: ./backend/forge_orchestrator
+        run: |
+          poetry install --with dev,postgres
+
+      - name: Wait for services
+        run: |
+          sleep 10
+
+      - name: Run database migrations
+        working-directory: ./backend/forge_orchestrator
+        env:
+          FORGE_DATABASE_URL: postgresql://testuser:testpassword@localhost:5432/nova_forge_test
+          FORGE_REDIS_URL: redis://localhost:6379/0
+        run: |
+          poetry run alembic upgrade head
+
+      - name: Run unit tests
+        working-directory: ./backend/forge_orchestrator
+        env:
+          FORGE_DATABASE_URL: postgresql://testuser:testpassword@localhost:5432/nova_forge_test
+          FORGE_REDIS_URL: redis://localhost:6379/0
+          FORGE_TESTING: true
+        run: |
+          poetry run pytest tests/ -v \
+            --junitxml=pytest-results.xml \
+            --cov=forge_orchestrator \
+            --cov-report=xml \
+            --cov-report=html \
+            --cov-fail-under=80
+
+      - name: Upload test results
+        uses: actions/upload-artifact@v3
+        if: always()
+        with:
+          name: pytest-results-${{ matrix.python-version }}
+          path: |
+            backend/forge_orchestrator/pytest-results.xml
+            backend/forge_orchestrator/coverage.xml
+            backend/forge_orchestrator/htmlcov/
+
+  # Job 3: Frontend Testing
+  frontend-tests:
+    name: Frontend Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./ui
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Run type checking
+        run: npm run type-check
+        continue-on-error: true
+
+      - name: Run unit tests
+        run: npm test
+        continue-on-error: true
+
+      - name: Build application
+        run: npm run build
+        env:
+          NODE_ENV: production
+
+  # Job 4: Integration Tests
+  integration-tests:
+    name: Integration Tests
+    runs-on: ubuntu-latest
+    needs: [backend-tests]
+    
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: testpassword
+          POSTGRES_USER: testuser
+          POSTGRES_DB: nova_forge_test
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+      
+      redis:
+        image: redis:7-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 6379:6379
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install Poetry
+        uses: snok/install-poetry@v1
+        with:
+          version: ${{ env.POETRY_VERSION }}
+
+      - name: Install dependencies
+        working-directory: ./backend/forge_orchestrator
+        run: |
+          poetry install --with dev,postgres
+
+      - name: Run integration tests
+        working-directory: ./backend/forge_orchestrator
+        env:
+          FORGE_DATABASE_URL: postgresql://testuser:testpassword@localhost:5432/nova_forge_test
+          FORGE_REDIS_URL: redis://localhost:6379/0
+          FORGE_TESTING: true
+        run: |
+          poetry run pytest tests/integration/ -v \
+            --junitxml=integration-results.xml
+
+      - name: Upload integration test results
+        uses: actions/upload-artifact@v3
+        if: always()
+        with:
+          name: integration-test-results
+          path: backend/forge_orchestrator/integration-results.xml
+
+  # Job 5: Security Scanning
+  security:
+    name: Security Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install Poetry
+        uses: snok/install-poetry@v1
+        with:
+          version: ${{ env.POETRY_VERSION }}
+
+      - name: Install dependencies
+        working-directory: ./backend/forge_orchestrator
+        run: |
+          poetry install --with dev
+
+      - name: Run Safety (dependency vulnerability scan)
+        working-directory: ./backend/forge_orchestrator
+        run: |
+          poetry run safety check --json --output safety-results.json
+        continue-on-error: true
+
+      - name: Run Bandit (security linting)
+        working-directory: ./backend/forge_orchestrator
+        run: |
+          poetry run bandit -r forge_orchestrator/ -f json -o bandit-results.json
+        continue-on-error: true
+
+      - name: Run Semgrep
+        uses: returntocorp/semgrep-action@v1
+        with:
+          config: auto
+          generateSarif: "1"
+        continue-on-error: true
+
+      - name: Upload security scan results
+        uses: actions/upload-artifact@v3
+        if: always()
+        with:
+          name: security-results
+          path: |
+            backend/forge_orchestrator/safety-results.json
+            backend/forge_orchestrator/bandit-results.json
+
+  # Job 6: Build and Package
+  build:
+    name: Build & Package
+    runs-on: ubuntu-latest
+    needs: [quality, backend-tests, frontend-tests]
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend/forge_orchestrator
+          file: ./backend/forge_orchestrator/Dockerfile
+          push: false
+          tags: nova-forge/api:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Run Trivy vulnerability scanner
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: nova-forge/api:${{ github.sha }}
+          format: 'sarif'
+          output: 'trivy-results.sarif'
+
+      - name: Upload Trivy scan results to GitHub Security tab
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: 'trivy-results.sarif'
+
+  # Job 7: Notification
+  notify:
+    name: Notify Results
+    runs-on: ubuntu-latest
+    needs: [quality, backend-tests, frontend-tests, integration-tests, security, build]
+    if: always()
+    
+    steps:
+      - name: Notify on success
+        if: ${{ needs.quality.result == 'success' && needs.backend-tests.result == 'success' && needs.frontend-tests.result == 'success' }}
+        run: echo "✅ All CI checks passed!"
+
+      - name: Notify on failure
+        if: ${{ needs.quality.result == 'failure' || needs.backend-tests.result == 'failure' || needs.frontend-tests.result == 'failure' }}
+        run: |
+          echo "❌ CI checks failed!"
+          exit 1

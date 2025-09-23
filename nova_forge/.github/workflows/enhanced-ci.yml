@@ -1,0 +1,448 @@
+name: Enhanced CI with Advanced Testing
+
+on:
+  pull_request:
+    branches: [ main, develop ]
+  push:
+    branches: [ main, develop ]
+  workflow_dispatch:
+    inputs:
+      test_level:
+        description: 'Level of testing to perform'
+        required: false
+        default: 'standard'
+        type: choice
+        options:
+          - minimal
+          - standard
+          - comprehensive
+      parallel_execution:
+        description: 'Enable parallel test execution'
+        required: false
+        default: true
+        type: boolean
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+  PYTHON_VERSION: '3.11'
+  NODE_VERSION: '20'
+
+jobs:
+  # Fast feedback loop - runs immediately
+  quick-checks:
+    name: Quick Quality Checks
+    runs-on: ubuntu-latest
+    outputs:
+      should_continue: ${{ steps.changes.outputs.should_continue }}
+      test_level: ${{ steps.determine-level.outputs.test_level }}
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+
+    - name: Detect changes
+      id: changes
+      uses: dorny/paths-filter@v2
+      with:
+        filters: |
+          backend:
+            - 'backend/**'
+          frontend:
+            - 'ui/**'
+          infrastructure:
+            - 'infrastructure/**'
+          tests:
+            - 'tests/**'
+          docs:
+            - 'docs/**'
+            - '*.md'
+
+    - name: Determine test level
+      id: determine-level
+      run: |
+        TEST_LEVEL="${{ inputs.test_level || 'standard' }}"
+
+        # Auto-adjust based on changes
+        if [[ "${{ steps.changes.outputs.infrastructure }}" == "true" ]]; then
+          TEST_LEVEL="comprehensive"
+        elif [[ "${{ steps.changes.outputs.backend }}" == "true" || "${{ steps.changes.outputs.frontend }}" == "true" ]]; then
+          TEST_LEVEL="standard"
+        elif [[ "${{ steps.changes.outputs.docs }}" == "true" ]]; then
+          TEST_LEVEL="minimal"
+        fi
+
+        echo "test_level=${TEST_LEVEL}" >> $GITHUB_OUTPUT
+        echo "should_continue=true" >> $GITHUB_OUTPUT
+
+    - name: Set up Python (quick)
+      if: steps.changes.outputs.backend == 'true'
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ env.PYTHON_VERSION }}
+
+    - name: Quick lint check (Python)
+      if: steps.changes.outputs.backend == 'true'
+      run: |
+        pip install ruff
+        cd backend/forge_orchestrator
+        ruff check . --select=E9,F63,F7,F82 --show-source
+
+    - name: Set up Node.js (quick)
+      if: steps.changes.outputs.frontend == 'true'
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ env.NODE_VERSION }}
+        cache: 'npm'
+        cache-dependency-path: ui/package-lock.json
+
+    - name: Quick lint check (TypeScript)
+      if: steps.changes.outputs.frontend == 'true'
+      run: |
+        cd ui
+        npm ci --prefer-offline --no-audit
+        npm run lint:quick
+
+  # Parallel testing execution
+  advanced-testing:
+    name: Advanced Testing Suite
+    needs: quick-checks
+    if: needs.quick-checks.outputs.should_continue == 'true'
+    uses: ./.github/workflows/advanced-testing.yml
+    with:
+      test_environment: ci
+      parallel_execution: ${{ inputs.parallel_execution || true }}
+      test_selector: ${{ needs.quick-checks.outputs.test_level }}
+    secrets: inherit
+
+  # Security scanning with enhanced features
+  security-analysis:
+    name: Enhanced Security Analysis
+    runs-on: ubuntu-latest
+    needs: quick-checks
+    if: needs.quick-checks.outputs.should_continue == 'true'
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ env.PYTHON_VERSION }}
+
+    - name: Install security tools
+      run: |
+        pip install safety bandit semgrep detect-secrets
+        # Install additional security tools
+        curl -sSfL https://raw.githubusercontent.com/anchore/syft/main/install.sh | sh -s -- -b /usr/local/bin
+        curl -sSfL https://raw.githubusercontent.com/anchore/grype/main/install.sh | sh -s -- -b /usr/local/bin
+
+    - name: Run comprehensive security audit
+      run: |
+        # Dependency security audit
+        cd backend/forge_orchestrator
+        safety check --json --output safety-report.json || true
+
+        # Static analysis security testing (SAST)
+        bandit -r forge_orchestrator -f json -o bandit-report.json || true
+
+        # Semgrep security rules
+        semgrep --config=auto --json --output=semgrep-report.json forge_orchestrator/ || true
+
+        # Secret detection
+        detect-secrets scan --all-files --baseline .secrets.baseline || true
+
+    - name: Software composition analysis
+      run: |
+        # Generate SBOM
+        syft backend/forge_orchestrator -o json > sbom.json
+
+        # Vulnerability scanning
+        grype sbom.json -o json > vulnerabilities.json
+
+    - name: Upload security artifacts
+      uses: actions/upload-artifact@v3
+      with:
+        name: security-analysis-${{ github.run_id }}
+        path: |
+          backend/forge_orchestrator/safety-report.json
+          backend/forge_orchestrator/bandit-report.json
+          backend/forge_orchestrator/semgrep-report.json
+          sbom.json
+          vulnerabilities.json
+
+  # Build and push images with security scanning
+  build-and-scan:
+    name: Build and Security Scan Images
+    runs-on: ubuntu-latest
+    needs: [quick-checks, security-analysis]
+    outputs:
+      backend_image: ${{ steps.backend-build.outputs.image }}
+      frontend_image: ${{ steps.frontend-build.outputs.image }}
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v3
+
+    - name: Log in to Container Registry
+      uses: docker/login-action@v3
+      with:
+        registry: ${{ env.REGISTRY }}
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Build backend image
+      id: backend-build
+      uses: docker/build-push-action@v5
+      with:
+        context: .
+        file: Dockerfile.backend
+        push: true
+        tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-backend:${{ github.sha }}
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+        provenance: true
+        sbom: true
+
+    - name: Build frontend image
+      id: frontend-build
+      uses: docker/build-push-action@v5
+      with:
+        context: .
+        file: Dockerfile.frontend
+        push: true
+        tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-frontend:${{ github.sha }}
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+        provenance: true
+        sbom: true
+
+    - name: Scan backend image with Trivy
+      uses: aquasecurity/trivy-action@master
+      with:
+        image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-backend:${{ github.sha }}
+        format: 'sarif'
+        output: 'backend-trivy-results.sarif'
+
+    - name: Scan frontend image with Trivy
+      uses: aquasecurity/trivy-action@master
+      with:
+        image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-frontend:${{ github.sha }}
+        format: 'sarif'
+        output: 'frontend-trivy-results.sarif'
+
+    - name: Upload Trivy scan results
+      uses: github/codeql-action/upload-sarif@v2
+      with:
+        sarif_file: 'backend-trivy-results.sarif'
+
+    - name: Upload Trivy scan results
+      uses: github/codeql-action/upload-sarif@v2
+      with:
+        sarif_file: 'frontend-trivy-results.sarif'
+
+    - name: Set image outputs
+      run: |
+        echo "image=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-backend:${{ github.sha }}" >> $GITHUB_OUTPUT
+        echo "image=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-frontend:${{ github.sha }}" >> $GITHUB_OUTPUT
+
+  # Enhanced quality gates with AI-powered analysis
+  intelligent-quality-gates:
+    name: Intelligent Quality Gates
+    runs-on: ubuntu-latest
+    needs: [advanced-testing, security-analysis, build-and-scan]
+    if: always()
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Download test results
+      uses: actions/download-artifact@v3
+
+    - name: Download security analysis
+      uses: actions/download-artifact@v3
+      with:
+        name: security-analysis-${{ github.run_id }}
+
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ env.PYTHON_VERSION }}
+
+    - name: Install analysis tools
+      run: |
+        pip install scikit-learn pandas numpy junitparser
+
+    - name: Run intelligent quality analysis
+      run: |
+        python tests/framework/quality/intelligent_gates.py \
+          --test-results-dir aggregated-test-results \
+          --security-results-dir . \
+          --output-file quality-analysis.json \
+          --ml-model tests/framework/models/quality_model.pkl
+
+    - name: Evaluate quality gates
+      id: quality-gates
+      run: |
+        python tests/framework/quality/gate_evaluator.py \
+          --analysis-file quality-analysis.json \
+          --config-file tests/framework/config/quality_gates.yaml \
+          --output-file gate-results.json
+
+        # Set gate status for downstream jobs
+        GATE_STATUS=$(cat gate-results.json | jq -r '.overall_status')
+        echo "status=${GATE_STATUS}" >> $GITHUB_OUTPUT
+
+    - name: Generate quality report
+      run: |
+        python tests/framework/quality/report_generator.py \
+          --gate-results gate-results.json \
+          --analysis-file quality-analysis.json \
+          --output-file quality-report.html
+
+    - name: Upload quality artifacts
+      uses: actions/upload-artifact@v3
+      with:
+        name: quality-analysis-${{ github.run_id }}
+        path: |
+          quality-analysis.json
+          gate-results.json
+          quality-report.html
+
+    - name: Comment on PR with quality report
+      if: github.event_name == 'pull_request'
+      uses: actions/github-script@v6
+      with:
+        script: |
+          const fs = require('fs');
+          const gateResults = JSON.parse(fs.readFileSync('gate-results.json', 'utf8'));
+
+          const statusEmoji = {
+            'passed': '✅',
+            'warning': '⚠️',
+            'failed': '❌'
+          };
+
+          const comment = `
+          ## 🎯 Quality Gates Report
+
+          **Overall Status**: ${statusEmoji[gateResults.overall_status]} ${gateResults.overall_status.toUpperCase()}
+
+          ### Gate Results:
+          ${gateResults.gates.map(gate =>
+            `- **${gate.name}**: ${statusEmoji[gate.status]} ${gate.status} (Score: ${gate.score})`
+          ).join('\n')}
+
+          ### AI Quality Insights:
+          ${gateResults.ai_insights.map(insight => `- ${insight}`).join('\n')}
+
+          ### Recommendations:
+          ${gateResults.recommendations.map(rec => `- ${rec}`).join('\n')}
+
+          [View Full Report](https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId})
+          `;
+
+          github.rest.issues.createComment({
+            issue_number: context.issue.number,
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            body: comment
+          });
+
+    - name: Fail if quality gates don't pass
+      if: steps.quality-gates.outputs.status == 'failed'
+      run: |
+        echo "❌ Quality gates failed. Deployment blocked."
+        exit 1
+
+  # Deployment readiness check
+  deployment-readiness:
+    name: Deployment Readiness Check
+    runs-on: ubuntu-latest
+    needs: [intelligent-quality-gates]
+    if: needs.intelligent-quality-gates.result == 'success'
+    outputs:
+      ready_for_deployment: ${{ steps.readiness.outputs.ready }}
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Download quality analysis
+      uses: actions/download-artifact@v3
+      with:
+        name: quality-analysis-${{ github.run_id }}
+
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ env.PYTHON_VERSION }}
+
+    - name: Check deployment readiness
+      id: readiness
+      run: |
+        python tests/framework/deployment/readiness_checker.py \
+          --quality-file gate-results.json \
+          --test-results aggregated-test-results \
+          --security-results security-analysis-${{ github.run_id }} \
+          --output-file deployment-readiness.json
+
+        READY=$(cat deployment-readiness.json | jq -r '.ready_for_deployment')
+        echo "ready=${READY}" >> $GITHUB_OUTPUT
+
+    - name: Generate deployment checklist
+      if: steps.readiness.outputs.ready == 'true'
+      run: |
+        python tests/framework/deployment/checklist_generator.py \
+          --readiness-file deployment-readiness.json \
+          --output-file deployment-checklist.md
+
+    - name: Upload deployment artifacts
+      uses: actions/upload-artifact@v3
+      with:
+        name: deployment-readiness-${{ github.run_id }}
+        path: |
+          deployment-readiness.json
+          deployment-checklist.md
+
+  # Trigger metrics collection
+  trigger-metrics-collection:
+    name: Trigger Metrics Collection
+    runs-on: ubuntu-latest
+    needs: [intelligent-quality-gates]
+    if: always()
+    steps:
+    - name: Trigger metrics collection workflow
+      uses: actions/github-script@v6
+      with:
+        script: |
+          github.rest.actions.createWorkflowDispatch({
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            workflow_id: 'test-metrics-collection.yml',
+            ref: context.ref,
+            inputs: {
+              collection_scope: 'all'
+            }
+          });
+
+  # Final status report
+  ci-summary:
+    name: CI Summary
+    runs-on: ubuntu-latest
+    needs: [quick-checks, advanced-testing, security-analysis, build-and-scan, intelligent-quality-gates, deployment-readiness]
+    if: always()
+    steps:
+    - name: Generate CI summary
+      run: |
+        echo "## 🚀 Enhanced CI Pipeline Summary" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "| Stage | Status | Duration |" >> $GITHUB_STEP_SUMMARY
+        echo "|-------|--------|----------|" >> $GITHUB_STEP_SUMMARY
+        echo "| Quick Checks | ${{ needs.quick-checks.result == 'success' && '✅ Passed' || '❌ Failed' }} | - |" >> $GITHUB_STEP_SUMMARY
+        echo "| Advanced Testing | ${{ needs.advanced-testing.result == 'success' && '✅ Passed' || '❌ Failed' }} | - |" >> $GITHUB_STEP_SUMMARY
+        echo "| Security Analysis | ${{ needs.security-analysis.result == 'success' && '✅ Passed' || '❌ Failed' }} | - |" >> $GITHUB_STEP_SUMMARY
+        echo "| Build & Scan | ${{ needs.build-and-scan.result == 'success' && '✅ Passed' || '❌ Failed' }} | - |" >> $GITHUB_STEP_SUMMARY
+        echo "| Quality Gates | ${{ needs.intelligent-quality-gates.result == 'success' && '✅ Passed' || '❌ Failed' }} | - |" >> $GITHUB_STEP_SUMMARY
+        echo "| Deployment Ready | ${{ needs.deployment-readiness.outputs.ready_for_deployment == 'true' && '✅ Ready' || '❌ Not Ready' }} | - |" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "**Test Level**: ${{ needs.quick-checks.outputs.test_level }}" >> $GITHUB_STEP_SUMMARY
+        echo "**Run ID**: ${{ github.run_id }}" >> $GITHUB_STEP_SUMMARY
+        echo "**Commit**: ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY

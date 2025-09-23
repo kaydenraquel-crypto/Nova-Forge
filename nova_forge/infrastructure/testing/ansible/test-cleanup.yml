@@ -1,0 +1,183 @@
+---
+- name: Cleanup Nova Forge Testing Infrastructure
+  hosts: kubernetes_masters
+  gather_facts: false
+  vars:
+    namespace: nova-forge-testing
+    test_environments:
+      - env-1
+      - env-2
+      - env-3
+    cleanup_mode: "{{ cleanup_mode | default('selective') }}"  # selective, complete, or force
+    preserve_data: "{{ preserve_data | default(true) }}"
+
+  tasks:
+    - name: Verify Kubernetes connectivity
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: Node
+      register: cluster_nodes
+
+    - name: Get running test pods before cleanup
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: Pod
+        namespace: "{{ namespace }}"
+        label_selectors:
+          - component=testing
+      register: test_pods_before
+
+    - name: Display test pods that will be affected
+      debug:
+        msg: "Found {{ test_pods_before.resources | length }} test pods that may be affected"
+
+    - name: Stop running tests gracefully (selective cleanup)
+      kubernetes.core.k8s:
+        state: absent
+        api_version: batch/v1
+        kind: Job
+        namespace: "{{ namespace }}"
+        label_selectors:
+          - component=test-job
+        wait: true
+        wait_timeout: 300
+      when: cleanup_mode in ['selective', 'complete']
+
+    - name: Clean up test environment pods
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: Pod
+        namespace: "nova-forge-test-{{ item }}"
+      register: test_env_pods
+      loop: "{{ test_environments }}"
+
+    - name: Delete test environment pods gracefully
+      kubernetes.core.k8s:
+        state: absent
+        api_version: v1
+        kind: Pod
+        name: "{{ pod.metadata.name }}"
+        namespace: "{{ pod.metadata.namespace }}"
+        wait: true
+        wait_timeout: 60
+      loop: "{{ test_env_pods.results | map(attribute='resources') | flatten }}"
+      loop_control:
+        loop_var: pod
+      when: cleanup_mode in ['selective', 'complete']
+
+    - name: Clean up test artifacts and temporary files
+      shell: |
+        kubectl exec -n {{ namespace }} deployment/test-executor -- /bin/sh -c "
+          find /app/test-data -name '*.tmp' -type f -mtime +1 -delete || true
+          find /app/test-reports -name 'temp_*' -type f -mtime +1 -delete || true
+          find /app/test-artifacts -name 'cache_*' -type f -mtime +7 -delete || true
+        "
+      ignore_errors: true
+      when: cleanup_mode in ['selective', 'complete']
+
+    - name: Scale down test executor deployment (complete cleanup)
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: test-executor
+            namespace: "{{ namespace }}"
+          spec:
+            replicas: 0
+        wait: true
+        wait_timeout: 120
+      when: cleanup_mode == 'complete'
+
+    - name: Scale down test environment manager deployment (complete cleanup)
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: test-environment-manager
+            namespace: "{{ namespace }}"
+          spec:
+            replicas: 0
+        wait: true
+        wait_timeout: 120
+      when: cleanup_mode == 'complete'
+
+    - name: Remove test environment namespaces (complete cleanup)
+      kubernetes.core.k8s:
+        state: absent
+        api_version: v1
+        kind: Namespace
+        name: "nova-forge-test-{{ item }}"
+        wait: true
+        wait_timeout: 300
+      loop: "{{ test_environments }}"
+      when: cleanup_mode == 'complete'
+
+    - name: Clean up persistent volumes (force cleanup)
+      kubernetes.core.k8s:
+        state: absent
+        api_version: v1
+        kind: PersistentVolumeClaim
+        namespace: "{{ namespace }}"
+        label_selectors:
+          - component=testing
+      when: cleanup_mode == 'force' and not preserve_data
+
+    - name: Remove Helm release (force cleanup)
+      kubernetes.core.helm:
+        name: test-infrastructure
+        release_namespace: "{{ namespace }}"
+        state: absent
+        wait: true
+        timeout: 600s
+      when: cleanup_mode == 'force'
+
+    - name: Remove testing namespace (force cleanup)
+      kubernetes.core.k8s:
+        state: absent
+        api_version: v1
+        kind: Namespace
+        name: "{{ namespace }}"
+        wait: true
+        wait_timeout: 300
+      when: cleanup_mode == 'force'
+
+    - name: Clean up local test data directories
+      file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - "/var/lib/nova-forge/test-data/temp"
+        - "/var/lib/nova-forge/test-reports/temp"
+        - "/var/lib/nova-forge/test-artifacts/cache"
+      become: true
+      delegate_to: localhost
+      when: cleanup_mode in ['complete', 'force']
+
+    - name: Get remaining test pods after cleanup
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: Pod
+        namespace: "{{ namespace }}"
+        label_selectors:
+          - component=testing
+      register: test_pods_after
+      ignore_errors: true
+
+    - name: Display cleanup results
+      debug:
+        msg: |
+          Cleanup completed with mode: {{ cleanup_mode }}
+          Pods before cleanup: {{ test_pods_before.resources | length }}
+          Pods after cleanup: {{ test_pods_after.resources | length if test_pods_after.resources is defined else 0 }}
+
+    - name: Verify cleanup completion
+      assert:
+        that:
+          - test_pods_after.resources | length == 0 or cleanup_mode == 'selective'
+        fail_msg: "Cleanup did not complete successfully. Some pods may still be running."
+        success_msg: "Test infrastructure cleanup completed successfully."
+      when: cleanup_mode == 'complete'

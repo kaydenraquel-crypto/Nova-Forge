@@ -1,0 +1,175 @@
+# Development environment values for nova-forge
+# This file overrides default values.yaml for development
+
+# Development uses single replicas
+replicaCount: 1
+
+# Development image settings
+image:
+  repository: nova-forge/orchestrator
+  tag: "dev-latest"
+  pullPolicy: Always  # Always pull in dev for latest changes
+
+# Enable debug logging in development
+config:
+  logLevel: "DEBUG"
+  
+  # CORS - allow localhost for development
+  cors:
+    enabled: true
+    origins:
+      - "http://localhost:3000"
+      - "http://localhost:3001"
+      - "http://localhost:8000"
+      - "http://localhost:8080"
+  
+  # JWT with shorter expiry for testing
+  jwt:
+    accessTokenExpireMinutes: 5
+    refreshTokenExpireDays: 1
+  
+  # Disable rate limiting in dev
+  rateLimit:
+    enabled: false
+  
+  # Lower orchestration limits for testing
+  orchestration:
+    maxConcurrentTasks: 5
+    taskTimeout: 300
+    retryAttempts: 1
+    retryDelay: 2
+  
+  # Development API keys (non-production)
+  agents:
+    claude:
+      enabled: true
+      maxTokens: 2000
+    codex:
+      enabled: true
+      maxTokens: 4000
+    gemini:
+      enabled: true
+      maxTokens: 2000
+    cursor:
+      enabled: false
+    aider:
+      enabled: false
+
+# Minimal resources for development
+resources:
+  limits:
+    cpu: 500m
+    memory: 512Mi
+  requests:
+    cpu: 100m
+    memory: 128Mi
+
+# Disable ingress in dev (use port-forward)
+ingress:
+  enabled: false
+
+# Disable autoscaling in development
+autoscaling:
+  enabled: false
+
+# Simplified probes for development
+livenessProbe:
+  initialDelaySeconds: 10
+  periodSeconds: 30
+
+readinessProbe:
+  initialDelaySeconds: 5
+  periodSeconds: 10
+
+startupProbe:
+  enabled: false
+
+# PostgreSQL development settings
+postgresql:
+  enabled: true
+  auth:
+    database: "nova_forge_dev"
+    username: "nova_dev"
+    # Use environment variables or secrets for passwords even in dev
+    existingSecret: "nova-forge-dev-db-secret"
+  primary:
+    persistence:
+      enabled: false  # No persistence in dev
+    resources:
+      limits:
+        cpu: 250m
+        memory: 256Mi
+      requests:
+        cpu: 50m
+        memory: 64Mi
+  metrics:
+    enabled: false
+
+# Redis development settings
+redis:
+  enabled: true
+  architecture: standalone
+  auth:
+    enabled: false  # No auth in dev for simplicity
+  master:
+    persistence:
+      enabled: false  # No persistence in dev
+    resources:
+      limits:
+        cpu: 200m
+        memory: 128Mi
+      requests:
+        cpu: 50m
+        memory: 32Mi
+  metrics:
+    enabled: false
+
+# Disable monitoring in development
+monitoring:
+  enabled: false
+
+# Disable tracing in development
+tracing:
+  enabled: false
+
+# Disable OpenTelemetry in development
+opentelemetry:
+  enabled: false
+
+# No backups in development
+backup:
+  enabled: false
+
+# Enable all features for testing
+features:
+  saga: true
+  policy: true
+  mcp: true
+  langchain: true
+  audit: true
+  metrics: true
+
+# Development environment variables
+extraEnvVars:
+  - name: ENVIRONMENT
+    value: "development"
+  - name: DEBUG
+    value: "true"
+  - name: PYTHONUNBUFFERED
+    value: "1"
+  - name: LOG_FORMAT
+    value: "pretty"  # Human-readable logs
+
+# Disable security policies in dev
+networkPolicy:
+  enabled: false
+
+podSecurityContext:
+  runAsNonRoot: false
+  runAsUser: 0  # Run as root in dev for easier debugging
+
+securityContext:
+  runAsNonRoot: false
+  runAsUser: 0
+  readOnlyRootFilesystem: false
+  allowPrivilegeEscalation: true

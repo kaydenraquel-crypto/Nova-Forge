@@ -1,0 +1,39 @@
+2025-09-22 21:22:05,633 - nova_forge_performance - INFO - Starting comprehensive performance test suite
+2025-09-22 21:22:05,633 - nova_forge_performance - INFO - 1. Running API response time benchmarks...
+2025-09-22 21:22:06,763 - nova_forge_performance - INFO -   GET /health: 11.3ms avg
+2025-09-22 21:22:08,163 - nova_forge_performance - INFO -   GET /api/tasks: 14.0ms avg
+2025-09-22 21:22:09,583 - nova_forge_performance - INFO -   POST /api/tasks: 14.2ms avg
+2025-09-22 21:22:11,518 - nova_forge_performance - INFO -   GET /api/agents: 19.3ms avg
+2025-09-22 21:22:13,108 - nova_forge_performance - INFO -   GET /api/metrics: 15.9ms avg
+2025-09-22 21:22:13,110 - nova_forge_performance - INFO - 2. Running database performance benchmarks...
+2025-09-22 21:22:13,190 - nova_forge_performance - INFO -   Simple SELECT: 0.1ms avg
+2025-09-22 21:22:13,190 - nova_forge_performance - INFO -   Filtered SELECT: 0.2ms avg
+2025-09-22 21:22:13,190 - nova_forge_performance - INFO -   JOIN Query: 0.2ms avg
+2025-09-22 21:22:13,190 - nova_forge_performance - INFO -   Complex WHERE: 0.2ms avg
+2025-09-22 21:22:13,190 - nova_forge_performance - INFO -   Aggregation: 0.3ms avg
+2025-09-22 21:22:13,190 - nova_forge_performance - INFO - 3. Running load tests...
+2025-09-22 21:22:13,190 - nova_forge_performance - INFO - Starting load test: Light Load with 10 users
+2025-09-22 21:22:33,212 - nova_forge_performance - INFO -   Light Load: 5.2 RPS, 100.00% success rate
+2025-09-22 21:22:33,212 - nova_forge_performance - INFO - Starting load test: Medium Load with 25 users
+2025-09-22 21:22:58,241 - nova_forge_performance - INFO -   Medium Load: 10.3 RPS, 100.00% success rate
+2025-09-22 21:22:58,241 - nova_forge_performance - INFO - Starting load test: Heavy Load with 50 users
+2025-09-22 21:23:30,275 - nova_forge_performance - INFO -   Heavy Load: 15.8 RPS, 100.00% success rate
+2025-09-22 21:23:30,275 - nova_forge_performance - INFO - 4. Running stress tests...
+2025-09-22 21:23:30,275 - nova_forge_performance - INFO - Starting stress test up to 75 concurrent users
+2025-09-22 21:23:30,275 - nova_forge_performance - INFO - Starting load test: Stress Test - 1 users with 1 users
+2025-09-22 21:23:41,285 - nova_forge_performance - INFO - Starting load test: Stress Test - 5 users with 5 users
+2025-09-22 21:23:56,299 - nova_forge_performance - INFO - Starting load test: Stress Test - 10 users with 10 users
+2025-09-22 21:24:11,310 - nova_forge_performance - INFO - Starting load test: Stress Test - 25 users with 25 users
+2025-09-22 21:24:26,322 - nova_forge_performance - INFO - Starting load test: Stress Test - 50 users with 50 users
+2025-09-22 21:24:42,334 - nova_forge_performance - INFO - Starting load test: Stress Test - 75 users with 75 users
+2025-09-22 21:24:58,350 - nova_forge_performance - INFO -   Breaking point: 75 users
+2025-09-22 21:24:58,351 - nova_forge_performance - INFO -   Max stable load: 75 users
+2025-09-22 21:24:58,351 - nova_forge_performance - INFO - 5. Running agent orchestration tests...
+2025-09-22 21:24:58,351 - nova_forge_performance - INFO - Testing agent orchestration with 15 agents
+2025-09-22 21:25:00,353 - nova_forge_performance - INFO -   Agent orchestration: 77.5 tasks/sec, 100.00% success rate
+2025-09-22 21:25:00,354 - nova_forge_performance - INFO - 6. Running resource-intensive tests...
+2025-09-22 21:25:00,354 - nova_forge_performance - INFO - Running resource-intensive performance tests...
+2025-09-22 21:25:00,354 - nova_forge_performance - INFO -   Running CPU intensive test...
+2025-09-22 21:25:01,357 - nova_forge_performance - INFO -   Running memory intensive test...
+2025-09-22 21:25:04,367 - nova_forge_performance - INFO - Comprehensive test suite completed. Results saved to performance_results\comprehensive_performance_results_1758597904.json
+2025-09-22 21:25:04,370 - nova_forge_performance - INFO - Summary report generated: performance_results\performance_summary_report.md

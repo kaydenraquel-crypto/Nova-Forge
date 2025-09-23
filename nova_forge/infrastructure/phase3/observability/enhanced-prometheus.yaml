@@ -1,0 +1,542 @@
+# Enhanced Prometheus for Phase 3 Advanced Monitoring
+# Part of DEVOPS-003: Phase 3 Infrastructure Preparation
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: enhanced-prometheus-config
+  namespace: nova-forge-monitoring
+  labels:
+    app.kubernetes.io/name: enhanced-prometheus
+    app.kubernetes.io/component: monitoring
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 15s
+      evaluation_interval: 15s
+      external_labels:
+        cluster: 'nova-forge'
+        environment: 'production'
+        region: 'us-east-1'
+
+    # Rule files for advanced alerting
+    rule_files:
+      - "/etc/prometheus/rules/*.yml"
+
+    # Alertmanager configuration
+    alerting:
+      alertmanagers:
+        - static_configs:
+            - targets:
+              - alertmanager.nova-forge-monitoring.svc.cluster.local:9093
+
+    # Remote write for long-term storage
+    remote_write:
+      - url: "http://cortex.nova-forge-monitoring.svc.cluster.local:9009/api/prom/push"
+        queue_config:
+          max_samples_per_send: 10000
+          max_shards: 200
+          capacity: 20000
+
+    # Remote read for historical data
+    remote_read:
+      - url: "http://cortex.nova-forge-monitoring.svc.cluster.local:9009/api/prom/read"
+        read_recent: true
+
+    # Scrape configurations
+    scrape_configs:
+      # Self-monitoring
+      - job_name: 'prometheus'
+        static_configs:
+          - targets: ['localhost:9090']
+
+      # Kubernetes API server
+      - job_name: 'kubernetes-apiservers'
+        kubernetes_sd_configs:
+        - role: endpoints
+        scheme: https
+        tls_config:
+          ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+        bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+        relabel_configs:
+        - source_labels: [__meta_kubernetes_namespace, __meta_kubernetes_service_name, __meta_kubernetes_endpoint_port_name]
+          action: keep
+          regex: default;kubernetes;https
+
+      # Node exporter
+      - job_name: 'kubernetes-nodes'
+        kubernetes_sd_configs:
+        - role: node
+        scheme: https
+        tls_config:
+          ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+        bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+        relabel_configs:
+        - action: labelmap
+          regex: __meta_kubernetes_node_label_(.+)
+        - target_label: __address__
+          replacement: kubernetes.default.svc:443
+        - source_labels: [__meta_kubernetes_node_name]
+          regex: (.+)
+          target_label: __metrics_path__
+          replacement: /api/v1/nodes/${1}/proxy/metrics
+
+      # Kubelet metrics
+      - job_name: 'kubernetes-kubelet'
+        kubernetes_sd_configs:
+        - role: node
+        scheme: https
+        tls_config:
+          ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+        bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+        relabel_configs:
+        - action: labelmap
+          regex: __meta_kubernetes_node_label_(.+)
+
+      # cAdvisor metrics
+      - job_name: 'kubernetes-cadvisor'
+        kubernetes_sd_configs:
+        - role: node
+        scheme: https
+        metrics_path: /metrics/cadvisor
+        tls_config:
+          ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+        bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+        relabel_configs:
+        - action: labelmap
+          regex: __meta_kubernetes_node_label_(.+)
+
+      # Service endpoints
+      - job_name: 'kubernetes-service-endpoints'
+        kubernetes_sd_configs:
+        - role: endpoints
+        relabel_configs:
+        - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_scrape]
+          action: keep
+          regex: true
+        - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_scheme]
+          action: replace
+          target_label: __scheme__
+          regex: (https?)
+        - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_path]
+          action: replace
+          target_label: __metrics_path__
+          regex: (.+)
+        - source_labels: [__address__, __meta_kubernetes_service_annotation_prometheus_io_port]
+          action: replace
+          target_label: __address__
+          regex: ([^:]+)(?::\d+)?;(\d+)
+          replacement: $1:$2
+        - action: labelmap
+          regex: __meta_kubernetes_service_label_(.+)
+        - source_labels: [__meta_kubernetes_namespace]
+          action: replace
+          target_label: kubernetes_namespace
+        - source_labels: [__meta_kubernetes_service_name]
+          action: replace
+          target_label: kubernetes_name
+
+      # Nova Forge specific services
+      - job_name: 'nova-forge-api'
+        kubernetes_sd_configs:
+        - role: endpoints
+          namespaces:
+            names:
+            - nova-forge
+            - nova-forge-dev
+            - nova-forge-staging
+            - nova-forge-prod
+        relabel_configs:
+        - source_labels: [__meta_kubernetes_service_label_app_kubernetes_io_name]
+          action: keep
+          regex: nova-forge-api
+        - source_labels: [__meta_kubernetes_endpoint_port_name]
+          action: keep
+          regex: http-metrics
+
+      # PostgreSQL exporter
+      - job_name: 'postgresql'
+        static_configs:
+        - targets: ['postgres-exporter.nova-forge-monitoring.svc.cluster.local:9187']
+
+      # Vault metrics
+      - job_name: 'vault'
+        static_configs:
+        - targets: ['vault.vault-system.svc.cluster.local:8200']
+        metrics_path: '/v1/sys/metrics'
+        params:
+          format: ['prometheus']
+
+      # Falco security metrics
+      - job_name: 'falco'
+        static_configs:
+        - targets: ['falco-exporter.falco-system.svc.cluster.local:9376']
+
+      # APM server metrics
+      - job_name: 'apm-server'
+        static_configs:
+        - targets: ['apm-server.apm-system.svc.cluster.local:6060']
+        metrics_path: '/stats'
+
+      # Custom business metrics
+      - job_name: 'business-metrics'
+        kubernetes_sd_configs:
+        - role: endpoints
+        relabel_configs:
+        - source_labels: [__meta_kubernetes_service_annotation_business_metrics_scrape]
+          action: keep
+          regex: true
+        - source_labels: [__meta_kubernetes_service_annotation_business_metrics_path]
+          action: replace
+          target_label: __metrics_path__
+          regex: (.+)
+
+  # Advanced alerting rules
+  alerts.yml: |
+    groups:
+    - name: nova-forge.infrastructure
+      rules:
+      - alert: HighCPUUsage
+        expr: 100 - (avg by(instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 80
+        for: 5m
+        labels:
+          severity: warning
+          team: infrastructure
+        annotations:
+          summary: "High CPU usage detected"
+          description: "CPU usage is above 80% for more than 5 minutes on {{ $labels.instance }}"
+
+      - alert: HighMemoryUsage
+        expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100 > 85
+        for: 5m
+        labels:
+          severity: warning
+          team: infrastructure
+        annotations:
+          summary: "High memory usage detected"
+          description: "Memory usage is above 85% for more than 5 minutes on {{ $labels.instance }}"
+
+      - alert: DiskSpaceLow
+        expr: (1 - (node_filesystem_avail_bytes / node_filesystem_size_bytes)) * 100 > 90
+        for: 5m
+        labels:
+          severity: critical
+          team: infrastructure
+        annotations:
+          summary: "Disk space running low"
+          description: "Disk usage is above 90% on {{ $labels.instance }}"
+
+    - name: nova-forge.application
+      rules:
+      - alert: HighErrorRate
+        expr: sum(rate(http_requests_total{status=~"5.."}[5m])) / sum(rate(http_requests_total[5m])) > 0.1
+        for: 2m
+        labels:
+          severity: critical
+          team: backend
+        annotations:
+          summary: "High error rate detected"
+          description: "Error rate is above 10% for more than 2 minutes"
+
+      - alert: HighResponseTime
+        expr: histogram_quantile(0.95, rate(http_request_duration_seconds_bucket[5m])) > 1
+        for: 5m
+        labels:
+          severity: warning
+          team: backend
+        annotations:
+          summary: "High response time detected"
+          description: "95th percentile response time is above 1 second"
+
+      - alert: DatabaseConnectionsHigh
+        expr: nova_forge_pg_stat_activity_count > 80
+        for: 5m
+        labels:
+          severity: warning
+          team: database
+        annotations:
+          summary: "High database connections"
+          description: "Database connections are above 80"
+
+    - name: nova-forge.security
+      rules:
+      - alert: SecurityThreatDetected
+        expr: increase(falco_events_total[5m]) > 10
+        for: 1m
+        labels:
+          severity: critical
+          team: security
+        annotations:
+          summary: "Security threat detected"
+          description: "Falco detected more than 10 security events in the last 5 minutes"
+
+      - alert: VaultSealStatus
+        expr: vault_core_unsealed == 0
+        for: 0m
+        labels:
+          severity: critical
+          team: security
+        annotations:
+          summary: "Vault is sealed"
+          description: "HashiCorp Vault is in sealed state"
+
+    - name: nova-forge.business
+      rules:
+      - alert: TaskProcessingBacklog
+        expr: nova_forge_tasks_pending > 1000
+        for: 10m
+        labels:
+          severity: warning
+          team: product
+        annotations:
+          summary: "Task processing backlog"
+          description: "More than 1000 tasks pending for over 10 minutes"
+
+      - alert: UserEngagementDrop
+        expr: rate(nova_forge_user_requests_total[1h]) < 100
+        for: 30m
+        labels:
+          severity: warning
+          team: product
+        annotations:
+          summary: "User engagement drop"
+          description: "User request rate dropped below 100/hour for 30 minutes"
+
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: enhanced-prometheus
+  namespace: nova-forge-monitoring
+  labels:
+    app.kubernetes.io/name: enhanced-prometheus
+    app.kubernetes.io/component: monitoring
+spec:
+  serviceName: enhanced-prometheus
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: enhanced-prometheus
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: enhanced-prometheus
+        app.kubernetes.io/component: monitoring
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9090"
+    spec:
+      serviceAccountName: prometheus
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        fsGroup: 65534
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app.kubernetes.io/name
+                  operator: In
+                  values:
+                  - enhanced-prometheus
+              topologyKey: kubernetes.io/hostname
+      containers:
+      - name: prometheus
+        image: prom/prometheus:v2.47.0
+        args:
+          - '--config.file=/etc/prometheus/prometheus.yml'
+          - '--storage.tsdb.path=/prometheus/'
+          - '--storage.tsdb.retention.time=15d'
+          - '--storage.tsdb.retention.size=100GB'
+          - '--web.console.libraries=/etc/prometheus/console_libraries'
+          - '--web.console.templates=/etc/prometheus/consoles'
+          - '--web.enable-lifecycle'
+          - '--web.route-prefix=/'
+          - '--web.enable-admin-api'
+          - '--web.enable-remote-write-receiver'
+          - '--log.level=info'
+          - '--query.lookback-delta=5m'
+          - '--query.max-concurrency=20'
+          - '--query.max-samples=50000000'
+        ports:
+        - containerPort: 9090
+          name: web
+        resources:
+          requests:
+            memory: "4Gi"
+            cpu: "2000m"
+          limits:
+            memory: "8Gi"
+            cpu: "4000m"
+        volumeMounts:
+        - name: enhanced-prometheus-config
+          mountPath: /etc/prometheus
+        - name: enhanced-prometheus-storage
+          mountPath: /prometheus
+        livenessProbe:
+          httpGet:
+            path: /-/healthy
+            port: 9090
+          initialDelaySeconds: 30
+          timeoutSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /-/ready
+            port: 9090
+          initialDelaySeconds: 30
+          timeoutSeconds: 10
+      volumes:
+      - name: enhanced-prometheus-config
+        configMap:
+          name: enhanced-prometheus-config
+  volumeClaimTemplates:
+  - metadata:
+      name: enhanced-prometheus-storage
+      labels:
+        app.kubernetes.io/name: enhanced-prometheus
+    spec:
+      accessModes:
+        - ReadWriteOnce
+      resources:
+        requests:
+          storage: 200Gi
+      storageClassName: gp3
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: enhanced-prometheus
+  namespace: nova-forge-monitoring
+  labels:
+    app.kubernetes.io/name: enhanced-prometheus
+    app.kubernetes.io/component: monitoring
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "9090"
+spec:
+  type: ClusterIP
+  ports:
+  - port: 9090
+    targetPort: 9090
+    name: web
+  selector:
+    app.kubernetes.io/name: enhanced-prometheus
+
+---
+# Cortex for long-term storage
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cortex
+  namespace: nova-forge-monitoring
+  labels:
+    app.kubernetes.io/name: cortex
+    app.kubernetes.io/component: long-term-storage
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cortex
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: cortex
+        app.kubernetes.io/component: long-term-storage
+    spec:
+      containers:
+      - name: cortex
+        image: cortexproject/cortex:v1.15.3
+        args:
+        - -config.file=/etc/cortex/cortex.yaml
+        - -target=all
+        ports:
+        - containerPort: 9009
+          name: http
+        - containerPort: 9095
+          name: grpc
+        env:
+        - name: JAEGER_AGENT_HOST
+          value: "jaeger.nova-forge-monitoring.svc.cluster.local"
+        resources:
+          requests:
+            memory: "2Gi"
+            cpu: "1000m"
+          limits:
+            memory: "4Gi"
+            cpu: "2000m"
+        volumeMounts:
+        - name: cortex-config
+          mountPath: /etc/cortex
+        - name: cortex-storage
+          mountPath: /cortex
+      volumes:
+      - name: cortex-config
+        configMap:
+          name: cortex-config
+      - name: cortex-storage
+        persistentVolumeClaim:
+          claimName: cortex-storage
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cortex
+  namespace: nova-forge-monitoring
+  labels:
+    app.kubernetes.io/name: cortex
+spec:
+  type: ClusterIP
+  ports:
+  - port: 9009
+    targetPort: 9009
+    name: http
+  - port: 9095
+    targetPort: 9095
+    name: grpc
+  selector:
+    app.kubernetes.io/name: cortex
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cortex-config
+  namespace: nova-forge-monitoring
+data:
+  cortex.yaml: |
+    target: all
+
+    server:
+      http_listen_port: 9009
+      grpc_listen_port: 9095
+
+    distributor:
+      ring:
+        kvstore:
+          store: inmemory
+
+    ingester:
+      ring:
+        kvstore:
+          store: inmemory
+        replication_factor: 1
+
+    storage:
+      engine: blocks
+
+    blocks_storage:
+      backend: filesystem
+      filesystem:
+        dir: /cortex/blocks
+
+    compactor:
+      data_dir: /cortex/compactor
+
+    store_gateway:
+      sharding_ring:
+        kvstore:
+          store: inmemory

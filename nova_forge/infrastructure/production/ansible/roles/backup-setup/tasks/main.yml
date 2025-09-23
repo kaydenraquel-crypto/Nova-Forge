@@ -1,0 +1,394 @@
+# Backup and Disaster Recovery Setup
+# Comprehensive backup strategy for production environment
+
+---
+- name: Create backup namespace
+  kubernetes.core.k8s:
+    name: backup
+    api_version: v1
+    kind: Namespace
+    state: present
+    definition:
+      metadata:
+        labels:
+          app.kubernetes.io/name: backup
+          app.kubernetes.io/component: backup-system
+
+- name: Create AWS S3 backup bucket
+  amazon.aws.s3_bucket:
+    name: "{{ backup.velero.bucket }}"
+    state: present
+    region: "{{ backup.velero.region }}"
+    versioning: true
+    encryption: AES256
+    public_access:
+      block_public_acls: true
+      block_public_policy: true
+      ignore_public_acls: true
+      restrict_public_buckets: true
+    tags:
+      Environment: production
+      Component: backup
+      ManagedBy: ansible
+
+- name: Create backup bucket lifecycle policy
+  amazon.aws.s3_lifecycle:
+    name: "{{ backup.velero.bucket }}"
+    state: present
+    region: "{{ backup.velero.region }}"
+    rules:
+      - id: backup-lifecycle
+        status: enabled
+        prefix: "backups/"
+        expiration_days: 90
+        noncurrent_version_expiration_days: 30
+        abort_incomplete_multipart_upload_days: 7
+
+- name: Install Velero for Kubernetes backup
+  kubernetes.core.helm:
+    name: velero
+    chart_ref: vmware-tanzu/velero
+    release_namespace: "{{ backup.velero.namespace }}"
+    create_namespace: true
+    values:
+      image:
+        repository: velero/velero
+        tag: v1.11.1
+      configuration:
+        provider: aws
+        backupStorageLocation:
+          bucket: "{{ backup.velero.bucket }}"
+          prefix: velero
+          config:
+            region: "{{ backup.velero.region }}"
+            s3ForcePathStyle: false
+        volumeSnapshotLocation:
+          config:
+            region: "{{ backup.velero.region }}"
+        features: EnableCSI
+        logLevel: info
+        defaultBackupTTL: "{{ backup.velero.retention }}"
+        defaultVolumeSnapshotLocations: aws:{{ backup.velero.region }}
+      initContainers:
+        - name: velero-plugin-for-aws
+          image: velero/velero-plugin-for-aws:v1.7.1
+          volumeMounts:
+            - mountPath: /target
+              name: plugins
+      serviceAccount:
+        server:
+          create: true
+          annotations:
+            eks.amazonaws.com/role-arn: "arn:aws:iam::{{ ansible_account_id }}:role/VeleroBackupRole"
+      credentials:
+        useSecret: false
+      schedules:
+        daily-backup:
+          disabled: false
+          schedule: "{{ backup.velero.schedule }}"
+          template:
+            ttl: "{{ backup.velero.retention }}"
+            includedNamespaces:
+              - "{{ app_namespace }}"
+              - monitoring
+            excludedResources:
+              - events
+              - events.events.k8s.io
+            storageLocation: default
+            volumeSnapshotLocations:
+              - default
+        weekly-full-backup:
+          disabled: false
+          schedule: "0 3 * * 0"
+          template:
+            ttl: "2160h"  # 90 days
+            includeClusterResources: true
+            storageLocation: default
+            volumeSnapshotLocations:
+              - default
+
+- name: Create database backup cronjob
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: batch/v1
+      kind: CronJob
+      metadata:
+        name: postgres-backup
+        namespace: "{{ app_namespace }}"
+      spec:
+        schedule: "{{ backup.database.schedule }}"
+        jobTemplate:
+          spec:
+            template:
+              spec:
+                serviceAccountName: backup-sa
+                containers:
+                - name: postgres-backup
+                  image: postgres:15-alpine
+                  env:
+                  - name: PGPASSWORD
+                    valueFrom:
+                      secretKeyRef:
+                        name: postgres-credentials
+                        key: password
+                  - name: PGUSER
+                    valueFrom:
+                      secretKeyRef:
+                        name: postgres-credentials
+                        key: username
+                  - name: PGHOST
+                    value: postgres
+                  - name: PGDATABASE
+                    value: "{{ database_config.primary.name | default('novaforge') }}"
+                  - name: AWS_ACCESS_KEY_ID
+                    valueFrom:
+                      secretKeyRef:
+                        name: backup-credentials
+                        key: access-key-id
+                  - name: AWS_SECRET_ACCESS_KEY
+                    valueFrom:
+                      secretKeyRef:
+                        name: backup-credentials
+                        key: secret-access-key
+                  command:
+                  - /bin/bash
+                  - -c
+                  - |
+                    BACKUP_NAME="novaforge-db-$(date +%Y%m%d-%H%M%S).sql.gz"
+                    pg_dump -h $PGHOST -U $PGUSER -d $PGDATABASE | gzip > /tmp/$BACKUP_NAME
+                    aws s3 cp /tmp/$BACKUP_NAME s3://{{ backup.velero.bucket }}/database-backups/$BACKUP_NAME
+                    echo "Database backup completed: $BACKUP_NAME"
+                  resources:
+                    requests:
+                      memory: 256Mi
+                      cpu: 100m
+                    limits:
+                      memory: 512Mi
+                      cpu: 200m
+                restartPolicy: OnFailure
+                backoffLimit: 3
+
+- name: Create Redis backup cronjob
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: batch/v1
+      kind: CronJob
+      metadata:
+        name: redis-backup
+        namespace: "{{ app_namespace }}"
+      spec:
+        schedule: "30 2 * * *"
+        jobTemplate:
+          spec:
+            template:
+              spec:
+                serviceAccountName: backup-sa
+                containers:
+                - name: redis-backup
+                  image: redis:7-alpine
+                  env:
+                  - name: REDIS_PASSWORD
+                    valueFrom:
+                      secretKeyRef:
+                        name: redis-credentials
+                        key: password
+                  - name: AWS_ACCESS_KEY_ID
+                    valueFrom:
+                      secretKeyRef:
+                        name: backup-credentials
+                        key: access-key-id
+                  - name: AWS_SECRET_ACCESS_KEY
+                    valueFrom:
+                      secretKeyRef:
+                        name: backup-credentials
+                        key: secret-access-key
+                  command:
+                  - /bin/sh
+                  - -c
+                  - |
+                    BACKUP_NAME="novaforge-redis-$(date +%Y%m%d-%H%M%S).rdb"
+                    redis-cli -h redis -a $REDIS_PASSWORD --rdb /tmp/dump.rdb
+                    aws s3 cp /tmp/dump.rdb s3://{{ backup.velero.bucket }}/redis-backups/$BACKUP_NAME
+                    echo "Redis backup completed: $BACKUP_NAME"
+                  resources:
+                    requests:
+                      memory: 128Mi
+                      cpu: 50m
+                    limits:
+                      memory: 256Mi
+                      cpu: 100m
+                restartPolicy: OnFailure
+
+- name: Create disaster recovery playbook
+  copy:
+    dest: /opt/nova-forge/disaster-recovery.yml
+    content: |
+      # Nova Forge Disaster Recovery Playbook
+      # Emergency procedures for system restoration
+
+      ---
+      - name: Nova Forge Disaster Recovery
+        hosts: localhost
+        gather_facts: yes
+        vars:
+          recovery_timestamp: "{{ ansible_date_time.epoch }}"
+
+        tasks:
+          - name: Assess disaster scope
+            debug:
+              msg: |
+                Starting disaster recovery procedure
+                Recovery timestamp: {{ recovery_timestamp }}
+                Target cluster: {{ cluster_config.aws.cluster_name }}
+
+          - name: Restore from Velero backup
+            shell: |
+              velero restore create restore-{{ recovery_timestamp }} \
+                --from-backup {{ velero_backup_name | default('latest') }} \
+                --wait
+            when: restore_from_velero | default(true)
+
+          - name: Restore database from backup
+            shell: |
+              LATEST_BACKUP=$(aws s3 ls s3://{{ backup.velero.bucket }}/database-backups/ | sort | tail -n 1 | awk '{print $4}')
+              aws s3 cp s3://{{ backup.velero.bucket }}/database-backups/$LATEST_BACKUP /tmp/
+              gunzip /tmp/$LATEST_BACKUP
+              psql -h {{ database_endpoint }} -U {{ database_username }} -d {{ database_name }} < /tmp/${LATEST_BACKUP%.gz}
+            when: restore_database | default(true)
+
+          - name: Validate application health
+            uri:
+              url: "https://{{ domain_name }}/health"
+              method: GET
+              status_code: 200
+            retries: 10
+            delay: 30
+
+          - name: Send recovery notification
+            uri:
+              url: "{{ notifications.slack.webhook_url }}"
+              method: POST
+              body_format: json
+              body:
+                text: "Nova Forge disaster recovery completed successfully at {{ ansible_date_time.iso8601 }}"
+    mode: '0644'
+
+- name: Create backup verification script
+  copy:
+    dest: /opt/nova-forge/verify-backups.sh
+    content: |
+      #!/bin/bash
+      # Nova Forge Backup Verification Script
+
+      set -e
+
+      BACKUP_BUCKET="{{ backup.velero.bucket }}"
+      NAMESPACE="{{ app_namespace }}"
+
+      echo "Starting backup verification..."
+
+      # Check Velero backups
+      echo "Checking Velero backups..."
+      velero backup get --namespace velero-system
+
+      # Verify latest backup
+      LATEST_BACKUP=$(velero backup get -o jsonpath='{.items[0].metadata.name}' --namespace velero-system)
+      velero backup describe $LATEST_BACKUP --namespace velero-system
+
+      # Check database backups
+      echo "Checking database backups..."
+      aws s3 ls s3://$BACKUP_BUCKET/database-backups/ | tail -5
+
+      # Check Redis backups
+      echo "Checking Redis backups..."
+      aws s3 ls s3://$BACKUP_BUCKET/redis-backups/ | tail -5
+
+      # Test backup restoration (dry run)
+      echo "Testing backup restoration..."
+      velero restore create test-restore-$(date +%s) \
+        --from-backup $LATEST_BACKUP \
+        --include-namespaces $NAMESPACE \
+        --dry-run -o yaml
+
+      echo "Backup verification completed successfully"
+    mode: '0755'
+
+- name: Create cross-region backup replication
+  amazon.aws.s3_bucket:
+    name: "{{ backup.velero.bucket }}-dr"
+    state: present
+    region: "{{ aws_secondary_region }}"
+    versioning: true
+    encryption: AES256
+    replication_configuration:
+      role: "arn:aws:iam::{{ ansible_account_id }}:role/S3ReplicationRole"
+      rules:
+        - id: disaster-recovery-replication
+          status: Enabled
+          prefix: ""
+          destination:
+            bucket: "arn:aws:s3:::{{ backup.velero.bucket }}-dr"
+            storage_class: STANDARD_IA
+
+- name: Configure backup monitoring
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: monitoring.coreos.com/v1
+      kind: ServiceMonitor
+      metadata:
+        name: velero-metrics
+        namespace: monitoring
+      spec:
+        selector:
+          matchLabels:
+            app.kubernetes.io/name: velero
+        endpoints:
+        - port: http-monitoring
+          interval: 30s
+          path: /metrics
+
+- name: Create backup alerts
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: monitoring.coreos.com/v1
+      kind: PrometheusRule
+      metadata:
+        name: backup-alerts
+        namespace: monitoring
+      spec:
+        groups:
+        - name: backup.rules
+          rules:
+          - alert: VeleroBackupFailed
+            expr: velero_backup_failure_total > 0
+            for: 5m
+            labels:
+              severity: critical
+            annotations:
+              summary: "Velero backup failed"
+              description: "Velero backup has failed for {{ $labels.schedule }}"
+
+          - alert: DatabaseBackupMissing
+            expr: time() - velero_backup_last_successful_timestamp{schedule="daily-backup"} > 86400
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Database backup missing"
+              description: "No successful database backup in the last 24 hours"
+
+- name: Display backup configuration status
+  debug:
+    msg: |
+      Backup and disaster recovery setup completed:
+      - Velero installed with daily/weekly schedules
+      - Database backup cronjob configured
+      - Redis backup cronjob configured
+      - Cross-region replication enabled
+      - Backup monitoring and alerting configured
+      - Disaster recovery playbook created
+      - Backup verification script available

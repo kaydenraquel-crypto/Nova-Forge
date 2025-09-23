@@ -1,0 +1,430 @@
+# Application Performance Monitoring (APM) Deployment
+# Part of DEVOPS-002: Performance Monitoring Enhancement
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: apm-system
+  labels:
+    app.kubernetes.io/name: apm
+    app.kubernetes.io/component: monitoring
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: apm-server-config
+  namespace: apm-system
+  labels:
+    app.kubernetes.io/name: apm-server
+data:
+  apm-server.yml: |
+    apm-server:
+      host: "0.0.0.0:8200"
+
+      # Nova Forge specific configuration
+      rum:
+        enabled: true
+        event_rate:
+          limit: 300
+          lru_size: 1000
+        allow_origins: ['*']
+        library_pattern: "node_modules|bower_components|~"
+        exclude_from_grouping: "^/webpack"
+        source_mapping:
+          enabled: true
+          cache:
+            expiration: 5m
+          index_pattern: "apm-*-sourcemap*"
+
+      # Instrumentation configuration
+      instrumentation:
+        enabled: true
+        environment: "${APM_ENVIRONMENT:development}"
+
+      # Processing configuration
+      max_unzipped_size: 52428800  # 50MB
+      max_header_size: 1048576     # 1MB
+      idle_timeout: 45s
+      read_timeout: 30s
+      write_timeout: 30s
+      shutdown_timeout: 30s
+      max_request_queue_time: 2s
+      max_concurrent_decoders: 4
+
+      # Agent configuration
+      agent:
+        config:
+          cache:
+            expiration: 30s
+
+    # Output configuration
+    output.elasticsearch:
+      hosts: ["elasticsearch.apm-system.svc.cluster.local:9200"]
+      protocol: "http"
+      username: "${ELASTICSEARCH_USERNAME:elastic}"
+      password: "${ELASTICSEARCH_PASSWORD}"
+      index: "apm-%{[agent.version]}-nova-forge-%{+yyyy.MM.dd}"
+
+    # Monitoring configuration
+    monitoring:
+      enabled: true
+      elasticsearch:
+        hosts: ["elasticsearch.apm-system.svc.cluster.local:9200"]
+        username: "${ELASTICSEARCH_USERNAME:elastic}"
+        password: "${ELASTICSEARCH_PASSWORD}"
+
+    # Logging configuration
+    logging:
+      level: info
+      to_files: true
+      files:
+        path: /var/log/apm-server
+        name: apm-server
+        keepfiles: 7
+        permissions: 0644
+
+    # Setup configuration
+    setup:
+      template:
+        enabled: true
+        name: "apm-nova-forge"
+        pattern: "apm-*-nova-forge-*"
+        settings:
+          index:
+            number_of_shards: 1
+            number_of_replicas: 1
+            mapping:
+              total_fields:
+                limit: 2000
+
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: apm-server-secret
+  namespace: apm-system
+  labels:
+    app.kubernetes.io/name: apm-server
+type: Opaque
+data:
+  # Base64 encoded credentials - replace with actual values
+  elasticsearch-password: ZWxhc3RpY3NlYXJjaF9wYXNzd29yZA==  # elasticsearch_password
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: apm-server
+  namespace: apm-system
+  labels:
+    app.kubernetes.io/name: apm-server
+    app.kubernetes.io/component: apm
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: apm-server
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: apm-server
+        app.kubernetes.io/component: apm
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "6060"
+        prometheus.io/path: "/stats"
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+      - name: apm-server
+        image: docker.elastic.co/apm/apm-server:8.11.0
+        ports:
+        - containerPort: 8200
+          name: apm-port
+        - containerPort: 6060
+          name: monitoring
+        env:
+        - name: ELASTICSEARCH_USERNAME
+          value: "elastic"
+        - name: ELASTICSEARCH_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: apm-server-secret
+              key: elasticsearch-password
+        - name: APM_ENVIRONMENT
+          value: "production"
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "200m"
+          limits:
+            memory: "1Gi"
+            cpu: "500m"
+        volumeMounts:
+        - name: apm-server-config
+          mountPath: /usr/share/apm-server/apm-server.yml
+          subPath: apm-server.yml
+        - name: apm-logs
+          mountPath: /var/log/apm-server
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 8200
+          initialDelaySeconds: 60
+          periodSeconds: 30
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 8200
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        securityContext:
+          readOnlyRootFilesystem: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+      volumes:
+      - name: apm-server-config
+        configMap:
+          name: apm-server-config
+      - name: apm-logs
+        emptyDir: {}
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: apm-server
+  namespace: apm-system
+  labels:
+    app.kubernetes.io/name: apm-server
+    app.kubernetes.io/component: apm
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "6060"
+    prometheus.io/path: "/stats"
+spec:
+  type: ClusterIP
+  ports:
+  - port: 8200
+    targetPort: 8200
+    name: apm-port
+  - port: 6060
+    targetPort: 6060
+    name: monitoring
+  selector:
+    app.kubernetes.io/name: apm-server
+
+---
+# Elasticsearch for APM data storage
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: elasticsearch
+  namespace: apm-system
+  labels:
+    app.kubernetes.io/name: elasticsearch
+    app.kubernetes.io/component: apm-storage
+spec:
+  serviceName: elasticsearch
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: elasticsearch
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: elasticsearch
+        app.kubernetes.io/component: apm-storage
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      initContainers:
+      - name: increase-vm-max-map
+        image: busybox
+        command: ["sysctl", "-w", "vm.max_map_count=262144"]
+        securityContext:
+          privileged: true
+      containers:
+      - name: elasticsearch
+        image: docker.elastic.co/elasticsearch/elasticsearch:8.11.0
+        ports:
+        - containerPort: 9200
+          name: rest
+        - containerPort: 9300
+          name: inter-node
+        env:
+        - name: cluster.name
+          value: "nova-forge-apm"
+        - name: node.name
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
+        - name: discovery.type
+          value: "single-node"
+        - name: ES_JAVA_OPTS
+          value: "-Xms512m -Xmx512m"
+        - name: xpack.security.enabled
+          value: "false"
+        - name: xpack.security.enrollment.enabled
+          value: "false"
+        resources:
+          requests:
+            memory: "1Gi"
+            cpu: "500m"
+          limits:
+            memory: "2Gi"
+            cpu: "1000m"
+        volumeMounts:
+        - name: elasticsearch-data
+          mountPath: /usr/share/elasticsearch/data
+        livenessProbe:
+          httpGet:
+            path: /_cluster/health
+            port: 9200
+          initialDelaySeconds: 90
+          periodSeconds: 30
+        readinessProbe:
+          httpGet:
+            path: /_cluster/health?wait_for_status=yellow
+            port: 9200
+          initialDelaySeconds: 60
+          periodSeconds: 10
+  volumeClaimTemplates:
+  - metadata:
+      name: elasticsearch-data
+    spec:
+      accessModes: ["ReadWriteOnce"]
+      resources:
+        requests:
+          storage: 50Gi
+      storageClassName: gp3
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: elasticsearch
+  namespace: apm-system
+  labels:
+    app.kubernetes.io/name: elasticsearch
+spec:
+  type: ClusterIP
+  ports:
+  - port: 9200
+    targetPort: 9200
+    name: rest
+  - port: 9300
+    targetPort: 9300
+    name: inter-node
+  selector:
+    app.kubernetes.io/name: elasticsearch
+
+---
+# Kibana for APM visualization
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kibana
+  namespace: apm-system
+  labels:
+    app.kubernetes.io/name: kibana
+    app.kubernetes.io/component: apm-ui
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kibana
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kibana
+        app.kubernetes.io/component: apm-ui
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+      - name: kibana
+        image: docker.elastic.co/kibana/kibana:8.11.0
+        ports:
+        - containerPort: 5601
+          name: ui
+        env:
+        - name: ELASTICSEARCH_HOSTS
+          value: "http://elasticsearch.apm-system.svc.cluster.local:9200"
+        - name: SERVER_NAME
+          value: "nova-forge-kibana"
+        - name: SERVER_HOST
+          value: "0.0.0.0"
+        - name: XPACK_SECURITY_ENABLED
+          value: "false"
+        - name: XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY
+          value: "abcdefghijklmnopqrstuvwxyz123456"
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "200m"
+          limits:
+            memory: "1Gi"
+            cpu: "500m"
+        livenessProbe:
+          httpGet:
+            path: /api/status
+            port: 5601
+          initialDelaySeconds: 120
+          periodSeconds: 30
+        readinessProbe:
+          httpGet:
+            path: /api/status
+            port: 5601
+          initialDelaySeconds: 60
+          periodSeconds: 10
+        securityContext:
+          readOnlyRootFilesystem: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kibana
+  namespace: apm-system
+  labels:
+    app.kubernetes.io/name: kibana
+spec:
+  type: ClusterIP
+  ports:
+  - port: 5601
+    targetPort: 5601
+    name: ui
+  selector:
+    app.kubernetes.io/name: kibana
+
+---
+# ServiceMonitor for Prometheus integration
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: apm-server
+  namespace: apm-system
+  labels:
+    app.kubernetes.io/name: apm-server
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: apm-server
+  endpoints:
+  - port: monitoring
+    interval: 30s
+    path: /stats

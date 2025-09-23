@@ -1,0 +1,613 @@
+# Chaos Engineering Framework for Nova Forge
+# Part of DEVOPS-003: Phase 3 Infrastructure Preparation
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: chaos-engineering
+  labels:
+    app.kubernetes.io/name: chaos-engineering
+    app.kubernetes.io/component: reliability
+
+---
+# Litmus Chaos Engine Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: chaos-operator
+  namespace: chaos-engineering
+  labels:
+    app.kubernetes.io/name: chaos-operator
+    app.kubernetes.io/component: operator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: chaos-operator
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: chaos-operator
+        app.kubernetes.io/component: operator
+    spec:
+      serviceAccountName: chaos-operator
+      containers:
+      - name: chaos-operator
+        image: litmuschaos/chaos-operator:3.3.0
+        command:
+        - chaos-operator
+        env:
+        - name: CHAOS_RUNNER_IMAGE
+          value: "litmuschaos/chaos-runner:3.3.0"
+        - name: WATCH_NAMESPACE
+          value: ""
+        - name: POD_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
+        - name: OPERATOR_NAME
+          value: "chaos-operator"
+        resources:
+          requests:
+            memory: "128Mi"
+            cpu: "100m"
+          limits:
+            memory: "256Mi"
+            cpu: "200m"
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: chaos-operator
+  namespace: chaos-engineering
+  labels:
+    app.kubernetes.io/name: chaos-operator
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: chaos-operator
+  labels:
+    app.kubernetes.io/name: chaos-operator
+rules:
+- apiGroups: [""]
+  resources: ["pods", "services", "endpoints", "persistentvolumeclaims", "events", "configmaps", "secrets"]
+  verbs: ["*"]
+- apiGroups: ["apps"]
+  resources: ["deployments", "daemonsets", "replicasets", "statefulsets"]
+  verbs: ["*"]
+- apiGroups: ["litmuschaos.io"]
+  resources: ["*"]
+  verbs: ["*"]
+- apiGroups: ["batch"]
+  resources: ["jobs"]
+  verbs: ["*"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: chaos-operator
+  labels:
+    app.kubernetes.io/name: chaos-operator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: chaos-operator
+subjects:
+- kind: ServiceAccount
+  name: chaos-operator
+  namespace: chaos-engineering
+
+---
+# ChaosEngine for Nova Forge API Testing
+apiVersion: litmuschaos.io/v1alpha1
+kind: ChaosEngine
+metadata:
+  name: nova-forge-api-chaos
+  namespace: chaos-engineering
+  labels:
+    app.kubernetes.io/name: nova-forge-api-chaos
+    context: nova-forge-api-chaos
+spec:
+  appinfo:
+    appns: nova-forge
+    applabel: "app.kubernetes.io/name=nova-forge-api"
+    appkind: deployment
+  chaosServiceAccount: chaos-operator
+  monitoring: true
+  jobCleanUpPolicy: retain
+  experiments:
+  - name: pod-delete
+    spec:
+      components:
+        env:
+        - name: TOTAL_CHAOS_DURATION
+          value: "30"
+        - name: CHAOS_INTERVAL
+          value: "10"
+        - name: FORCE
+          value: "false"
+      probe:
+      - name: healthcheck
+        type: httpProbe
+        mode: Continuous
+        runProperties:
+          probeTimeout: 10s
+          retry: 3
+          interval: 5s
+          probePollingInterval: 2s
+        httpProbe/inputs:
+          url: http://nova-forge-api.nova-forge.svc.cluster.local/health
+          insecureSkipTLS: false
+          method:
+            get:
+              criteria: ==
+              responseCode: "200"
+
+  - name: pod-memory-hog
+    spec:
+      components:
+        env:
+        - name: TOTAL_CHAOS_DURATION
+          value: "60"
+        - name: MEMORY_CONSUMPTION
+          value: "500"
+        - name: NUMBER_OF_WORKERS
+          value: "1"
+      probe:
+      - name: memory-probe
+        type: promProbe
+        mode: Edge
+        runProperties:
+          probeTimeout: 5s
+          retry: 3
+          interval: 5s
+        promProbe/inputs:
+          endpoint: http://enhanced-prometheus.nova-forge-monitoring.svc.cluster.local:9090
+          query: avg(container_memory_usage_bytes{container="nova-forge-api"})/1024/1024
+          comparator:
+            type: float
+            criteria: <
+            value: "1000"
+
+  - name: pod-cpu-hog
+    spec:
+      components:
+        env:
+        - name: TOTAL_CHAOS_DURATION
+          value: "60"
+        - name: CPU_CORES
+          value: "1"
+        - name: CPU_LOAD
+          value: "100"
+      probe:
+      - name: cpu-probe
+        type: promProbe
+        mode: Edge
+        promProbe/inputs:
+          endpoint: http://enhanced-prometheus.nova-forge-monitoring.svc.cluster.local:9090
+          query: avg(rate(container_cpu_usage_seconds_total{container="nova-forge-api"}[5m])) * 100
+          comparator:
+            type: float
+            criteria: <
+            value: "80"
+
+---
+# Database Chaos Testing
+apiVersion: litmuschaos.io/v1alpha1
+kind: ChaosEngine
+metadata:
+  name: nova-forge-db-chaos
+  namespace: chaos-engineering
+  labels:
+    app.kubernetes.io/name: nova-forge-db-chaos
+spec:
+  appinfo:
+    appns: nova-forge
+    applabel: "app.kubernetes.io/name=postgres"
+    appkind: statefulset
+  chaosServiceAccount: chaos-operator
+  monitoring: true
+  experiments:
+  - name: pod-network-latency
+    spec:
+      components:
+        env:
+        - name: TOTAL_CHAOS_DURATION
+          value: "60"
+        - name: NETWORK_LATENCY
+          value: "2000"
+        - name: CONTAINER_RUNTIME
+          value: "containerd"
+      probe:
+      - name: db-connection-probe
+        type: cmdProbe
+        mode: Continuous
+        runProperties:
+          probeTimeout: 10s
+          retry: 3
+          interval: 5s
+        cmdProbe/inputs:
+          command: pg_isready -h postgres.nova-forge.svc.cluster.local -p 5432
+          comparator:
+            type: string
+            criteria: contains
+            value: "accepting connections"
+
+  - name: disk-fill
+    spec:
+      components:
+        env:
+        - name: TOTAL_CHAOS_DURATION
+          value: "60"
+        - name: FILL_PERCENTAGE
+          value: "80"
+        - name: EPHEMERAL_STORAGE_MEBIBYTES
+          value: "1000"
+
+---
+# Chaos Schedule for Regular Testing
+apiVersion: litmuschaos.io/v1alpha1
+kind: ChaosSchedule
+metadata:
+  name: nova-forge-chaos-schedule
+  namespace: chaos-engineering
+  labels:
+    app.kubernetes.io/name: nova-forge-chaos-schedule
+spec:
+  schedule:
+    now: false
+    repeat:
+      timeRange:
+        startTime: "02:00"
+        endTime: "04:00"
+      workDays:
+        includedDays: "Mon,Tue,Wed,Thu,Fri"
+  engineTemplateSpec:
+    appinfo:
+      appns: nova-forge
+      applabel: "app.kubernetes.io/name=nova-forge-api"
+      appkind: deployment
+    chaosServiceAccount: chaos-operator
+    monitoring: true
+    experiments:
+    - name: pod-delete
+      spec:
+        components:
+          env:
+          - name: TOTAL_CHAOS_DURATION
+            value: "30"
+          - name: CHAOS_INTERVAL
+            value: "10"
+
+---
+# Chaos Exporter for Metrics
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: chaos-exporter
+  namespace: chaos-engineering
+  labels:
+    app.kubernetes.io/name: chaos-exporter
+    app.kubernetes.io/component: monitoring
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: chaos-exporter
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: chaos-exporter
+        app.kubernetes.io/component: monitoring
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+    spec:
+      serviceAccountName: chaos-exporter
+      containers:
+      - name: chaos-exporter
+        image: litmuschaos/chaos-exporter:3.3.0
+        ports:
+        - containerPort: 8080
+          name: http-metrics
+        env:
+        - name: TSDB_SCRAPE_INTERVAL
+          value: "10"
+        - name: WATCH_NAMESPACE
+          value: ""
+        resources:
+          requests:
+            memory: "128Mi"
+            cpu: "100m"
+          limits:
+            memory: "256Mi"
+            cpu: "200m"
+
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: chaos-exporter
+  namespace: chaos-engineering
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: chaos-exporter
+rules:
+- apiGroups: ["litmuschaos.io"]
+  resources: ["chaosengines", "chaosresults", "chaosexperiments"]
+  verbs: ["get", "list", "watch"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: chaos-exporter
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: chaos-exporter
+subjects:
+- kind: ServiceAccount
+  name: chaos-exporter
+  namespace: chaos-engineering
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: chaos-exporter
+  namespace: chaos-engineering
+  labels:
+    app.kubernetes.io/name: chaos-exporter
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "8080"
+spec:
+  type: ClusterIP
+  ports:
+  - port: 8080
+    targetPort: 8080
+    name: http-metrics
+  selector:
+    app.kubernetes.io/name: chaos-exporter
+
+---
+# Disaster Recovery Automation
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: disaster-recovery-scripts
+  namespace: chaos-engineering
+  labels:
+    app.kubernetes.io/name: disaster-recovery
+data:
+  backup-script.sh: |
+    #!/bin/bash
+    # Nova Forge Disaster Recovery Backup Script
+
+    set -e
+
+    TIMESTAMP=$(date +%Y%m%d_%H%M%S)
+    BACKUP_DIR="/backups/nova-forge-$TIMESTAMP"
+
+    echo "Starting disaster recovery backup at $TIMESTAMP"
+
+    # Create backup directory
+    mkdir -p "$BACKUP_DIR"
+
+    # Backup PostgreSQL database
+    echo "Backing up PostgreSQL database..."
+    kubectl exec -n nova-forge postgres-0 -- pg_dump -U postgres nova_forge > "$BACKUP_DIR/database.sql"
+
+    # Backup Kubernetes manifests
+    echo "Backing up Kubernetes manifests..."
+    kubectl get all --all-namespaces -o yaml > "$BACKUP_DIR/k8s-manifests.yaml"
+
+    # Backup ConfigMaps and Secrets
+    echo "Backing up ConfigMaps and Secrets..."
+    kubectl get configmaps --all-namespaces -o yaml > "$BACKUP_DIR/configmaps.yaml"
+    kubectl get secrets --all-namespaces -o yaml > "$BACKUP_DIR/secrets.yaml"
+
+    # Backup Vault data (if accessible)
+    echo "Backing up Vault data..."
+    if kubectl get pods -n vault-system | grep vault | grep Running; then
+        kubectl exec -n vault-system vault-0 -- vault kv export -mount=secret > "$BACKUP_DIR/vault-secrets.json" || echo "Vault backup failed"
+    fi
+
+    # Backup persistent volumes
+    echo "Backing up persistent volume data..."
+    kubectl get pv -o yaml > "$BACKUP_DIR/persistent-volumes.yaml"
+    kubectl get pvc --all-namespaces -o yaml > "$BACKUP_DIR/persistent-volume-claims.yaml"
+
+    # Create tarball
+    echo "Creating backup archive..."
+    tar -czf "/backups/nova-forge-backup-$TIMESTAMP.tar.gz" -C /backups "nova-forge-$TIMESTAMP"
+
+    # Cleanup temporary directory
+    rm -rf "$BACKUP_DIR"
+
+    echo "Backup completed: nova-forge-backup-$TIMESTAMP.tar.gz"
+
+  restore-script.sh: |
+    #!/bin/bash
+    # Nova Forge Disaster Recovery Restore Script
+
+    set -e
+
+    if [ -z "$1" ]; then
+        echo "Usage: $0 <backup-file>"
+        exit 1
+    fi
+
+    BACKUP_FILE="$1"
+    RESTORE_DIR="/tmp/restore-$(date +%Y%m%d_%H%M%S)"
+
+    echo "Starting disaster recovery restore from $BACKUP_FILE"
+
+    # Extract backup
+    echo "Extracting backup..."
+    mkdir -p "$RESTORE_DIR"
+    tar -xzf "$BACKUP_FILE" -C "$RESTORE_DIR"
+
+    BACKUP_CONTENT=$(find "$RESTORE_DIR" -name "nova-forge-*" -type d | head -1)
+
+    # Restore database
+    echo "Restoring PostgreSQL database..."
+    kubectl exec -n nova-forge postgres-0 -- psql -U postgres -c "DROP DATABASE IF EXISTS nova_forge;"
+    kubectl exec -n nova-forge postgres-0 -- psql -U postgres -c "CREATE DATABASE nova_forge;"
+    kubectl exec -i -n nova-forge postgres-0 -- psql -U postgres nova_forge < "$BACKUP_CONTENT/database.sql"
+
+    # Restore Kubernetes resources
+    echo "Restoring Kubernetes resources..."
+    kubectl apply -f "$BACKUP_CONTENT/k8s-manifests.yaml" || echo "Some resources may already exist"
+
+    # Restore ConfigMaps and Secrets
+    echo "Restoring ConfigMaps and Secrets..."
+    kubectl apply -f "$BACKUP_CONTENT/configmaps.yaml" || echo "Some ConfigMaps may already exist"
+    kubectl apply -f "$BACKUP_CONTENT/secrets.yaml" || echo "Some Secrets may already exist"
+
+    # Restore Vault data
+    echo "Restoring Vault data..."
+    if [ -f "$BACKUP_CONTENT/vault-secrets.json" ]; then
+        kubectl exec -i -n vault-system vault-0 -- vault kv import -mount=secret - < "$BACKUP_CONTENT/vault-secrets.json" || echo "Vault restore failed"
+    fi
+
+    # Cleanup
+    rm -rf "$RESTORE_DIR"
+
+    echo "Restore completed successfully"
+
+  health-check.sh: |
+    #!/bin/bash
+    # Nova Forge Health Check Script
+
+    set -e
+
+    echo "Performing Nova Forge health check..."
+
+    # Check API health
+    echo "Checking API health..."
+    kubectl exec -n nova-forge deployment/nova-forge-api -- curl -f http://localhost:8000/health || {
+        echo "API health check failed"
+        exit 1
+    }
+
+    # Check database connectivity
+    echo "Checking database connectivity..."
+    kubectl exec -n nova-forge postgres-0 -- pg_isready -U postgres || {
+        echo "Database health check failed"
+        exit 1
+    }
+
+    # Check Vault status
+    echo "Checking Vault status..."
+    kubectl exec -n vault-system vault-0 -- vault status || {
+        echo "Vault health check failed"
+        exit 1
+    }
+
+    # Check monitoring stack
+    echo "Checking monitoring stack..."
+    kubectl get pods -n nova-forge-monitoring | grep Running || {
+        echo "Monitoring stack health check failed"
+        exit 1
+    }
+
+    echo "All health checks passed"
+
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: disaster-recovery-backup
+  namespace: chaos-engineering
+  labels:
+    app.kubernetes.io/name: disaster-recovery-backup
+spec:
+  schedule: "0 2 * * *"  # Daily at 2 AM
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          serviceAccountName: disaster-recovery
+          containers:
+          - name: backup
+            image: bitnami/kubectl:latest
+            command: ["/bin/bash"]
+            args: ["/scripts/backup-script.sh"]
+            volumeMounts:
+            - name: backup-scripts
+              mountPath: /scripts
+            - name: backup-storage
+              mountPath: /backups
+            resources:
+              requests:
+                memory: "256Mi"
+                cpu: "200m"
+              limits:
+                memory: "512Mi"
+                cpu: "500m"
+          volumes:
+          - name: backup-scripts
+            configMap:
+              name: disaster-recovery-scripts
+              defaultMode: 0755
+          - name: backup-storage
+            persistentVolumeClaim:
+              claimName: backup-storage
+
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: disaster-recovery
+  namespace: chaos-engineering
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: disaster-recovery
+rules:
+- apiGroups: ["*"]
+  resources: ["*"]
+  verbs: ["*"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: disaster-recovery
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: disaster-recovery
+subjects:
+- kind: ServiceAccount
+  name: disaster-recovery
+  namespace: chaos-engineering
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: backup-storage
+  namespace: chaos-engineering
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 100Gi
+  storageClassName: gp3

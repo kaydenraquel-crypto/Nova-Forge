@@ -1,0 +1,161 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: test-executor
+  namespace: nova-forge-testing
+  labels:
+    app: test-executor
+    component: testing
+    layer: infrastructure
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: test-executor
+  template:
+    metadata:
+      labels:
+        app: test-executor
+        component: testing
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: test-executor
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        fsGroup: 65534
+      containers:
+      - name: test-executor
+        image: nova-forge/test-executor:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        - containerPort: 8090
+          name: metrics
+          protocol: TCP
+        env:
+        - name: ENVIRONMENT
+          value: "testing"
+        - name: REDIS_URL
+          valueFrom:
+            secretKeyRef:
+              name: test-executor-secrets
+              key: redis-url
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: test-executor-secrets
+              key: database-url
+        - name: TEST_ISOLATION_ENABLED
+          value: "true"
+        - name: PARALLEL_EXECUTION_LIMIT
+          value: "10"
+        - name: TEST_TIMEOUT
+          value: "3600"
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "250m"
+          limits:
+            memory: "2Gi"
+            cpu: "1000m"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: http
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: http
+          initialDelaySeconds: 5
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+        volumeMounts:
+        - name: test-data
+          mountPath: /app/test-data
+        - name: test-reports
+          mountPath: /app/test-reports
+        - name: config
+          mountPath: /app/config
+          readOnly: true
+      volumes:
+      - name: test-data
+        persistentVolumeClaim:
+          claimName: test-data-pvc
+      - name: test-reports
+        persistentVolumeClaim:
+          claimName: test-reports-pvc
+      - name: config
+        configMap:
+          name: test-executor-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: test-executor-service
+  namespace: nova-forge-testing
+  labels:
+    app: test-executor
+    component: testing
+spec:
+  selector:
+    app: test-executor
+  ports:
+  - name: http
+    port: 80
+    targetPort: 8080
+    protocol: TCP
+  - name: metrics
+    port: 8090
+    targetPort: 8090
+    protocol: TCP
+  type: ClusterIP
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: test-executor
+  namespace: nova-forge-testing
+  labels:
+    app: test-executor
+    component: testing
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: test-executor-role
+  namespace: nova-forge-testing
+rules:
+- apiGroups: [""]
+  resources: ["pods", "pods/log"]
+  verbs: ["get", "list", "create", "delete"]
+- apiGroups: [""]
+  resources: ["configmaps", "secrets"]
+  verbs: ["get", "list"]
+- apiGroups: ["apps"]
+  resources: ["deployments", "jobs"]
+  verbs: ["get", "list", "create", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: test-executor-binding
+  namespace: nova-forge-testing
+subjects:
+- kind: ServiceAccount
+  name: test-executor
+  namespace: nova-forge-testing
+roleRef:
+  kind: Role
+  name: test-executor-role
+  apiGroup: rbac.authorization.k8s.io

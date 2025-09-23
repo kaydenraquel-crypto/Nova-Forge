@@ -1,0 +1,53 @@
+# Nova Forge Monitoring Stack - Kubernetes Namespace
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nova-forge-monitoring
+  labels:
+    name: nova-forge-monitoring
+    environment: production
+    team: platform
+  annotations:
+    description: "Nova Forge monitoring stack namespace"
+---
+# Resource quotas for monitoring namespace
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: monitoring-quota
+  namespace: nova-forge-monitoring
+spec:
+  hard:
+    requests.cpu: "8"
+    requests.memory: 16Gi
+    limits.cpu: "16"
+    limits.memory: 32Gi
+    persistentvolumeclaims: "10"
+    services: "20"
+    secrets: "20"
+    configmaps: "20"
+---
+# Network policy for monitoring namespace
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: monitoring-network-policy
+  namespace: nova-forge-monitoring
+spec:
+  podSelector: {}
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          name: nova-forge-prod
+    - namespaceSelector:
+        matchLabels:
+          name: nova-forge-staging
+    - namespaceSelector:
+        matchLabels:
+          name: kube-system
+  egress:
+  - {} # Allow all egress traffic

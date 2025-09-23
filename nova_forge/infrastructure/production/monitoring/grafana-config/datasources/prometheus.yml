@@ -1,0 +1,214 @@
+# Nova Forge Grafana Datasources Configuration
+# Prometheus and other datasource configurations
+
+apiVersion: 1
+
+datasources:
+  # Primary Prometheus datasource
+  - name: Prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    version: 1
+    editable: false
+    jsonData:
+      httpMethod: POST
+      queryTimeout: 60s
+      timeInterval: 30s
+      exemplarTraceIdDestinations:
+        - name: trace_id
+          datasourceUid: jaeger_uid
+          urlDisplayLabel: "View in Jaeger"
+    secureJsonData:
+      # Add any secure configuration here
+
+  # Loki for logs
+  - name: Loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    version: 1
+    editable: false
+    jsonData:
+      maxLines: 1000
+      derivedFields:
+        - name: "TraceID"
+          matcherRegex: "traceID=(\\w+)"
+          url: "$${__value.raw}"
+          datasourceUid: jaeger_uid
+
+  # Jaeger for distributed tracing
+  - name: Jaeger
+    type: jaeger
+    access: proxy
+    url: http://jaeger:16686
+    uid: jaeger_uid
+    version: 1
+    editable: false
+    jsonData:
+      tracesToLogs:
+        datasourceUid: loki_uid
+        tags: ['job', 'instance', 'pod', 'namespace']
+        mappedTags: [{ key: 'service.name', value: 'service' }]
+        mapTagNamesEnabled: false
+        spanStartTimeShift: '1h'
+        spanEndTimeShift: '1h'
+        filterByTraceID: false
+        filterBySpanID: false
+
+  # Tempo for distributed tracing (alternative to Jaeger)
+  - name: Tempo
+    type: tempo
+    access: proxy
+    url: http://tempo:3200
+    version: 1
+    editable: false
+    jsonData:
+      tracesToLogs:
+        datasourceUid: loki_uid
+        tags: ['job', 'instance', 'pod', 'namespace']
+        mappedTags: [{ key: 'service.name', value: 'service' }]
+        mapTagNamesEnabled: false
+        spanStartTimeShift: '1h'
+        spanEndTimeShift: '1h'
+        filterByTraceID: false
+        filterBySpanID: false
+      serviceMap:
+        datasourceUid: prometheus_uid
+      search:
+        hide: false
+      nodeGraph:
+        enabled: true
+      lokiSearch:
+        datasourceUid: loki_uid
+
+  # CloudWatch for AWS metrics
+  - name: CloudWatch
+    type: cloudwatch
+    access: proxy
+    jsonData:
+      authType: default
+      defaultRegion: us-east-1
+      customMetricsNamespaces: "Nova/Forge"
+    version: 1
+    editable: false
+
+  # PostgreSQL for application database metrics
+  - name: PostgreSQL
+    type: postgres
+    access: proxy
+    url: postgres:5432
+    database: novaforge
+    user: grafana_readonly
+    version: 1
+    editable: false
+    secureJsonData:
+      password: $GF_DATABASE_READONLY_PASSWORD
+    jsonData:
+      sslmode: require
+      maxOpenConns: 5
+      maxIdleConns: 2
+      connMaxLifetime: 14400
+
+  # Redis for cache metrics
+  - name: Redis
+    type: redis-datasource
+    access: proxy
+    url: redis://redis:6379
+    version: 1
+    editable: false
+    jsonData:
+      client: standalone
+      poolSize: 5
+      timeout: 10
+      pingInterval: 0
+      pipelineWindow: 0
+    secureJsonData:
+      password: $REDIS_PASSWORD
+
+  # InfluxDB for time-series data (if used)
+  - name: InfluxDB
+    type: influxdb
+    access: proxy
+    url: http://influxdb:8086
+    database: novaforge
+    version: 1
+    editable: false
+    jsonData:
+      version: 2.0
+      organization: novaforge
+      defaultBucket: metrics
+      tlsSkipVerify: false
+    secureJsonData:
+      token: $INFLUXDB_TOKEN
+
+  # Elasticsearch for log analysis (if used instead of Loki)
+  - name: Elasticsearch
+    type: elasticsearch
+    access: proxy
+    url: http://elasticsearch:9200
+    database: "[logs-]YYYY.MM.DD"
+    version: 1
+    editable: false
+    jsonData:
+      interval: Daily
+      timeField: "@timestamp"
+      esVersion: 7
+      maxConcurrentShardRequests: 5
+      logMessageField: message
+      logLevelField: level
+
+  # TestData for development and testing
+  - name: TestData
+    type: testdata
+    access: proxy
+    version: 1
+    editable: true
+    isDefault: false
+
+# Notification channels configuration
+notifiers:
+  - name: slack-notifications
+    type: slack
+    uid: slack_uid
+    settings:
+      url: $SLACK_WEBHOOK_URL
+      channel: '#nova-forge-alerts'
+      title: 'Nova Forge Alert'
+      text: |
+        {{ range .Alerts }}
+        Alert: {{ .Annotations.summary }}
+        Description: {{ .Annotations.description }}
+        Labels: {{ range $key, $value := .Labels }}{{ $key }}={{ $value }} {{ end }}
+        {{ end }}
+      iconEmoji: ':warning:'
+      iconUrl: 'https://grafana.com/static/assets/img/fav32.png'
+      mentionChannel: 'channel'
+      mentionUsers: 'devops-team'
+      mentionGroups: 'admins'
+      pushSound: 'default'
+
+  - name: email-notifications
+    type: email
+    uid: email_uid
+    settings:
+      addresses: 'devops@novaforge.dev;alerts@novaforge.dev'
+      subject: 'Nova Forge Production Alert'
+      message: |
+        {{ range .Alerts }}
+        Alert: {{ .Annotations.summary }}
+        Description: {{ .Annotations.description }}
+        Severity: {{ .Labels.severity }}
+        Time: {{ .StartsAt.Format "2006-01-02 15:04:05" }}
+        {{ end }}
+
+  - name: pagerduty-critical
+    type: pagerduty
+    uid: pagerduty_uid
+    settings:
+      integrationKey: $PAGERDUTY_INTEGRATION_KEY
+      severity: critical
+      class: 'Nova Forge Production'
+      component: 'Application'
+      group: 'Infrastructure'

@@ -1,0 +1,333 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: test-environment-manager
+  namespace: nova-forge-testing
+  labels:
+    app: test-environment-manager
+    component: testing
+    layer: infrastructure
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: test-environment-manager
+  template:
+    metadata:
+      labels:
+        app: test-environment-manager
+        component: testing
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: test-environment-manager
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        fsGroup: 65534
+      containers:
+      - name: test-environment-manager
+        image: nova-forge/test-environment-manager:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        - containerPort: 8090
+          name: metrics
+          protocol: TCP
+        env:
+        - name: ENVIRONMENT
+          value: "testing"
+        - name: KUBECONFIG_PATH
+          value: "/var/run/secrets/kubernetes.io/serviceaccount"
+        - name: REDIS_URL
+          valueFrom:
+            secretKeyRef:
+              name: test-environment-secrets
+              key: redis-url
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: test-environment-secrets
+              key: database-url
+        - name: ENVIRONMENT_TIMEOUT
+          value: "7200"  # 2 hours
+        - name: CLEANUP_INTERVAL
+          value: "300"   # 5 minutes
+        - name: MAX_ENVIRONMENTS
+          value: "10"
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "100m"
+          limits:
+            memory: "1Gi"
+            cpu: "500m"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: http
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: http
+          initialDelaySeconds: 5
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+        volumeMounts:
+        - name: config
+          mountPath: /app/config
+          readOnly: true
+        - name: templates
+          mountPath: /app/templates
+          readOnly: true
+      volumes:
+      - name: config
+        configMap:
+          name: test-environment-config
+      - name: templates
+        configMap:
+          name: test-environment-templates
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: test-environment-manager-service
+  namespace: nova-forge-testing
+  labels:
+    app: test-environment-manager
+    component: testing
+spec:
+  selector:
+    app: test-environment-manager
+  ports:
+  - name: http
+    port: 80
+    targetPort: 8080
+    protocol: TCP
+  - name: metrics
+    port: 8090
+    targetPort: 8090
+    protocol: TCP
+  type: ClusterIP
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: test-environment-manager
+  namespace: nova-forge-testing
+  labels:
+    app: test-environment-manager
+    component: testing
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: test-environment-manager-cluster-role
+rules:
+- apiGroups: [""]
+  resources: ["namespaces", "pods", "services", "configmaps", "secrets", "persistentvolumeclaims"]
+  verbs: ["get", "list", "create", "update", "patch", "delete"]
+- apiGroups: ["apps"]
+  resources: ["deployments", "statefulsets", "daemonsets"]
+  verbs: ["get", "list", "create", "update", "patch", "delete"]
+- apiGroups: ["networking.k8s.io"]
+  resources: ["networkpolicies"]
+  verbs: ["get", "list", "create", "update", "patch", "delete"]
+- apiGroups: [""]
+  resources: ["resourcequotas", "limitranges"]
+  verbs: ["get", "list", "create", "update", "patch", "delete"]
+- apiGroups: ["extensions", "networking.k8s.io"]
+  resources: ["ingresses"]
+  verbs: ["get", "list", "create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: test-environment-manager-cluster-binding
+subjects:
+- kind: ServiceAccount
+  name: test-environment-manager
+  namespace: nova-forge-testing
+roleRef:
+  kind: ClusterRole
+  name: test-environment-manager-cluster-role
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: test-environment-config
+  namespace: nova-forge-testing
+  labels:
+    app: test-environment-manager
+    component: testing
+data:
+  config.yaml: |
+    environment_manager:
+      provisioning:
+        timeout: 300
+        max_environments: 10
+        default_namespace_prefix: "nova-forge-test-env"
+        auto_cleanup: true
+        cleanup_interval: 300
+      isolation:
+        network_policies: true
+        resource_quotas: true
+        pod_security_policies: true
+      monitoring:
+        metrics_enabled: true
+        health_checks: true
+        usage_tracking: true
+      templates:
+        default_template: "standard"
+        custom_templates_path: "/app/templates"
+      storage:
+        default_storage_class: "fast-ssd"
+        max_storage_per_env: "10Gi"
+        cleanup_persistent_volumes: true
+  environments.yaml: |
+    standard:
+      resources:
+        cpu_request: "100m"
+        cpu_limit: "1000m"
+        memory_request: "128Mi"
+        memory_limit: "2Gi"
+      networking:
+        isolation: true
+        ingress_enabled: false
+      storage:
+        persistent: true
+        size: "5Gi"
+    performance:
+      resources:
+        cpu_request: "500m"
+        cpu_limit: "2000m"
+        memory_request: "1Gi"
+        memory_limit: "4Gi"
+      networking:
+        isolation: true
+        ingress_enabled: true
+      storage:
+        persistent: true
+        size: "10Gi"
+    integration:
+      resources:
+        cpu_request: "250m"
+        cpu_limit: "1500m"
+        memory_request: "512Mi"
+        memory_limit: "3Gi"
+      networking:
+        isolation: false
+        ingress_enabled: true
+      storage:
+        persistent: true
+        size: "8Gi"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: test-environment-templates
+  namespace: nova-forge-testing
+  labels:
+    app: test-environment-manager
+    component: testing
+data:
+  standard-template.yaml: |
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: test-config
+      namespace: {{.Namespace}}
+    data:
+      environment: "test"
+      type: "standard"
+    ---
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: test-app
+      namespace: {{.Namespace}}
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app: test-app
+      template:
+        metadata:
+          labels:
+            app: test-app
+        spec:
+          containers:
+          - name: test-app
+            image: {{.TestImage}}
+            resources:
+              requests:
+                cpu: {{.CpuRequest}}
+                memory: {{.MemoryRequest}}
+              limits:
+                cpu: {{.CpuLimit}}
+                memory: {{.MemoryLimit}}
+  performance-template.yaml: |
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: test-config
+      namespace: {{.Namespace}}
+    data:
+      environment: "test"
+      type: "performance"
+    ---
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: test-app
+      namespace: {{.Namespace}}
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app: test-app
+      template:
+        metadata:
+          labels:
+            app: test-app
+        spec:
+          containers:
+          - name: test-app
+            image: {{.TestImage}}
+            resources:
+              requests:
+                cpu: {{.CpuRequest}}
+                memory: {{.MemoryRequest}}
+              limits:
+                cpu: {{.CpuLimit}}
+                memory: {{.MemoryLimit}}
+          - name: performance-monitor
+            image: nova-forge/performance-monitor:latest
+            resources:
+              requests:
+                cpu: "50m"
+                memory: "64Mi"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: test-environment-secrets
+  namespace: nova-forge-testing
+  labels:
+    app: test-environment-manager
+    component: testing
+type: Opaque
+data:
+  # These should be populated from external secret management
+  redis-url: cmVkaXM6Ly9yZWRpcy1zZXJ2aWNlOjYzNzk=  # redis://redis-service:6379
+  database-url: cG9zdGdyZXNxbDovL3Rlc3QtZGI6NTQzMi90ZXN0aW5n  # postgresql://test-db:5432/testing

@@ -1,0 +1,332 @@
+# Nova Forge Production - Global Variables
+# Common configuration variables used across all environments
+
+---
+# =============================================================================
+# PROJECT CONFIGURATION
+# =============================================================================
+
+project_name: "nova-forge"
+project_version: "2.0.0"
+deployment_environment: "production"
+
+# Application configuration
+app_name: "{{ project_name }}"
+app_version: "{{ project_version }}"
+app_namespace: "{{ project_name }}-prod"
+
+# =============================================================================
+# KUBERNETES CONFIGURATION
+# =============================================================================
+
+# Cluster configuration
+kubernetes_version: "1.27"
+kubectl_timeout: 300
+
+# Namespace configuration
+namespaces:
+  - name: "{{ app_namespace }}"
+    labels:
+      environment: "production"
+      project: "{{ project_name }}"
+  - name: "monitoring"
+    labels:
+      environment: "production"
+      component: "monitoring"
+  - name: "security"
+    labels:
+      environment: "production"
+      component: "security"
+  - name: "backup"
+    labels:
+      environment: "production"
+      component: "backup"
+
+# =============================================================================
+# CONTAINER REGISTRY CONFIGURATION
+# =============================================================================
+
+container_registry:
+  aws_ecr:
+    enabled: true
+    region: "{{ aws_primary_region }}"
+    repository_prefix: "{{ project_name }}"
+
+  azure_acr:
+    enabled: false
+    resource_group: "{{ project_name }}-prod-rg"
+    registry_name: "{{ project_name }}prodacr"
+
+  gcp_gcr:
+    enabled: false
+    project_id: "{{ gcp_project_id }}"
+    registry_hostname: "gcr.io"
+
+# =============================================================================
+# DOCKER IMAGES
+# =============================================================================
+
+docker_images:
+  backend:
+    repository: "{{ container_registry.aws_ecr.repository_prefix }}/backend"
+    tag: "{{ app_version }}"
+    pull_policy: "IfNotPresent"
+
+  frontend:
+    repository: "{{ container_registry.aws_ecr.repository_prefix }}/frontend"
+    tag: "{{ app_version }}"
+    pull_policy: "IfNotPresent"
+
+  nginx:
+    repository: "nginx"
+    tag: "1.25-alpine"
+    pull_policy: "IfNotPresent"
+
+# =============================================================================
+# SECURITY CONFIGURATION
+# =============================================================================
+
+security:
+  # Pod Security Standards
+  pod_security_standards:
+    enforce: "restricted"
+    audit: "restricted"
+    warn: "restricted"
+
+  # Network Policies
+  network_policies:
+    enabled: true
+    default_deny_all: true
+    allow_dns: true
+
+  # Service Mesh
+  service_mesh:
+    enabled: false
+    provider: "istio"
+    version: "1.18"
+
+  # Certificate Management
+  cert_manager:
+    enabled: true
+    version: "1.12"
+    cluster_issuer: "letsencrypt-prod"
+    acme_email: "admin@novaforge.dev"
+
+# =============================================================================
+# MONITORING CONFIGURATION
+# =============================================================================
+
+monitoring:
+  # Prometheus
+  prometheus:
+    enabled: true
+    namespace: "monitoring"
+    storage_class: "gp3"
+    storage_size: "50Gi"
+    retention: "30d"
+    scrape_interval: "30s"
+
+  # Grafana
+  grafana:
+    enabled: true
+    namespace: "monitoring"
+    admin_password: "{{ vault_grafana_admin_password }}"
+    storage_class: "gp3"
+    storage_size: "10Gi"
+
+  # Alertmanager
+  alertmanager:
+    enabled: true
+    namespace: "monitoring"
+    smtp_host: "{{ vault_smtp_host }}"
+    smtp_port: 587
+    smtp_username: "{{ vault_smtp_username }}"
+    smtp_password: "{{ vault_smtp_password }}"
+
+  # Log Aggregation
+  logging:
+    enabled: true
+    provider: "elasticsearch"
+    namespace: "logging"
+    retention_days: 30
+
+# =============================================================================
+# BACKUP CONFIGURATION
+# =============================================================================
+
+backup:
+  # Velero
+  velero:
+    enabled: true
+    namespace: "velero-system"
+    provider: "aws"
+    bucket: "{{ project_name }}-prod-backups"
+    region: "{{ aws_primary_region }}"
+    schedule: "0 2 * * *"
+    retention: "720h"  # 30 days
+
+  # Database Backup
+  database:
+    enabled: true
+    schedule: "0 1 * * *"
+    retention_days: 30
+    encryption: true
+
+# =============================================================================
+# SCALING CONFIGURATION
+# =============================================================================
+
+autoscaling:
+  # Horizontal Pod Autoscaler
+  hpa:
+    enabled: true
+    min_replicas: 2
+    max_replicas: 10
+    target_cpu_utilization: 70
+    target_memory_utilization: 80
+
+  # Vertical Pod Autoscaler
+  vpa:
+    enabled: true
+    update_mode: "Auto"
+
+  # Cluster Autoscaler
+  cluster_autoscaler:
+    enabled: true
+    scale_down_delay_after_add: "10m"
+    scale_down_unneeded_time: "10m"
+    scale_down_utilization_threshold: 0.5
+
+# =============================================================================
+# NETWORKING CONFIGURATION
+# =============================================================================
+
+networking:
+  # Ingress Controller
+  ingress:
+    enabled: true
+    controller: "nginx"
+    class_name: "nginx"
+    replicas: 3
+    enable_ssl_redirect: true
+
+  # Load Balancer
+  load_balancer:
+    type: "NLB"  # Network Load Balancer
+    cross_zone: true
+    ssl_policy: "ELBSecurityPolicy-TLS-1-2-2017-01"
+
+  # DNS
+  external_dns:
+    enabled: true
+    provider: "aws"
+    domain_filters: ["novaforge.dev"]
+    source: "ingress"
+
+# =============================================================================
+# STORAGE CONFIGURATION
+# =============================================================================
+
+storage:
+  # Default Storage Class
+  default_storage_class: "gp3"
+
+  # Storage Classes
+  storage_classes:
+    - name: "gp3"
+      provisioner: "ebs.csi.aws.com"
+      volume_type: "gp3"
+      iops: "3000"
+      throughput: "125"
+    - name: "gp3-encrypted"
+      provisioner: "ebs.csi.aws.com"
+      volume_type: "gp3"
+      encrypted: "true"
+      iops: "3000"
+      throughput: "125"
+
+# =============================================================================
+# APPLICATION SPECIFIC CONFIGURATION
+# =============================================================================
+
+application:
+  # Resource Limits
+  resources:
+    backend:
+      requests:
+        memory: "512Mi"
+        cpu: "250m"
+      limits:
+        memory: "1Gi"
+        cpu: "500m"
+
+    frontend:
+      requests:
+        memory: "256Mi"
+        cpu: "100m"
+      limits:
+        memory: "512Mi"
+        cpu: "200m"
+
+  # Health Checks
+  health_checks:
+    liveness_probe:
+      initial_delay_seconds: 30
+      period_seconds: 10
+      timeout_seconds: 5
+      failure_threshold: 3
+
+    readiness_probe:
+      initial_delay_seconds: 5
+      period_seconds: 5
+      timeout_seconds: 3
+      failure_threshold: 3
+
+# =============================================================================
+# ENVIRONMENT VARIABLES
+# =============================================================================
+
+environment_variables:
+  # Common environment variables
+  NODE_ENV: "production"
+  LOG_LEVEL: "info"
+  METRICS_ENABLED: "true"
+  HEALTH_CHECK_ENABLED: "true"
+
+  # Database configuration
+  DATABASE_SSL_MODE: "require"
+  DATABASE_POOL_SIZE: "20"
+  DATABASE_CONNECTION_TIMEOUT: "30000"
+
+  # Cache configuration
+  REDIS_SSL_ENABLED: "true"
+  REDIS_POOL_SIZE: "10"
+
+  # Security configuration
+  CORS_ORIGIN: "https://{{ domain_name }}"
+  SESSION_SECURE: "true"
+  CSRF_PROTECTION: "true"
+
+# =============================================================================
+# NOTIFICATION CONFIGURATION
+# =============================================================================
+
+notifications:
+  # Slack
+  slack:
+    enabled: true
+    webhook_url: "{{ vault_slack_webhook_url }}"
+    channel: "#nova-forge-alerts"
+
+  # Email
+  email:
+    enabled: true
+    smtp_host: "{{ vault_smtp_host }}"
+    smtp_port: 587
+    from_address: "alerts@novaforge.dev"
+    to_addresses: ["devops@novaforge.dev"]
+
+  # PagerDuty
+  pagerduty:
+    enabled: false
+    service_key: "{{ vault_pagerduty_service_key }}"

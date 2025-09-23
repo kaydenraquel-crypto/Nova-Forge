@@ -1,0 +1,247 @@
+#!/usr/bin/env python3
+"""
+Nova Forge Pre-commit Hook
+Runs automated code review on staged files before allowing commit.
+"""
+
+import sys
+import os
+import subprocess
+import asyncio
+import json
+from pathlib import Path
+from typing import List, Dict, Any
+
+# Add the automation directory to the Python path
+AUTOMATION_DIR = Path(__file__).parent.parent
+sys.path.insert(0, str(AUTOMATION_DIR))
+
+try:
+    from code_review.review_engine import ReviewEngine, ReviewSeverity
+    from quality_gates.gate_controller import QualityGateController
+except ImportError as e:
+    print(f"Error importing Nova Forge modules: {e}")
+    print("Please ensure the automation modules are properly installed.")
+    sys.exit(1)
+
+
+def get_staged_files() -> List[str]:
+    """Get list of staged files from git."""
+    try:
+        result = subprocess.run(
+            ["git", "diff", "--cached", "--name-only", "--diff-filter=ACM"],
+            capture_output=True,
+            text=True,
+            check=True
+        )
+
+        files = result.stdout.strip().split('\n') if result.stdout.strip() else []
+
+        # Filter for relevant file types and existing files
+        python_files = []
+        for file_path in files:
+            if file_path.endswith('.py') and os.path.exists(file_path):
+                python_files.append(file_path)
+
+        return python_files
+
+    except subprocess.CalledProcessError as e:
+        print(f"Error getting staged files: {e}")
+        return []
+
+
+def should_skip_hook() -> bool:
+    """Check if the hook should be skipped."""
+    # Skip if NO_VERIFY is set
+    if os.environ.get('GIT_NO_VERIFY'):
+        return True
+
+    # Skip if this is a merge commit
+    if os.path.exists('.git/MERGE_HEAD'):
+        return True
+
+    # Skip if this is a rebase
+    if os.path.exists('.git/rebase-apply') or os.path.exists('.git/rebase-merge'):
+        return True
+
+    return False
+
+
+async def run_code_review(files: List[str]) -> Dict[str, Any]:
+    """Run code review on the specified files."""
+    if not files:
+        return {
+            "passed": True,
+            "message": "No Python files to review",
+            "findings": []
+        }
+
+    try:
+        # Initialize review engine
+        config_path = AUTOMATION_DIR / "quality_gates" / "gate_policies.yaml"
+        engine = ReviewEngine(str(config_path) if config_path.exists() else None)
+
+        # Get repository root
+        repo_root = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            check=True
+        ).stdout.strip()
+
+        # Review the staged files
+        report = await engine.review_changes(
+            repo_root,
+            changed_files=files
+        )
+
+        # Apply quality gates
+        gate_controller = QualityGateController(str(config_path) if config_path.exists() else None)
+        gate_results, overall_passed = gate_controller.evaluate_gates(report)
+
+        # Filter for critical and high severity issues
+        critical_findings = [
+            f for f in report.findings
+            if f.severity in [ReviewSeverity.CRITICAL, ReviewSeverity.HIGH]
+        ]
+
+        # Check pre-commit specific gates
+        pre_commit_gates = ["critical_findings", "security_findings"]
+        critical_gate_failures = [
+            r for r in gate_results
+            if r.gate_id in pre_commit_gates and r.status.value == "failed"
+        ]
+
+        # Determine if commit should be blocked
+        should_block = bool(critical_gate_failures or critical_findings)
+
+        return {
+            "passed": not should_block,
+            "report": report,
+            "gate_results": gate_results,
+            "critical_findings": critical_findings,
+            "critical_gate_failures": critical_gate_failures,
+            "overall_passed": overall_passed
+        }
+
+    except Exception as e:
+        print(f"Error during code review: {e}")
+        return {
+            "passed": False,
+            "error": str(e),
+            "message": "Code review failed due to an error"
+        }
+
+
+def format_findings_output(findings: List) -> str:
+    """Format findings for console output."""
+    if not findings:
+        return "No critical issues found."
+
+    output = []
+    output.append("Critical issues found:")
+    output.append("=" * 50)
+
+    for finding in findings[:10]:  # Limit to first 10 findings
+        output.append(f"  File: {finding.file_path}")
+        output.append(f"  Line: {finding.line_number}")
+        output.append(f"  Severity: {finding.severity.value}")
+        output.append(f"  Message: {finding.message}")
+        if finding.suggestion:
+            output.append(f"  Suggestion: {finding.suggestion}")
+        output.append("")
+
+    if len(findings) > 10:
+        output.append(f"... and {len(findings) - 10} more issues")
+
+    return "\n".join(output)
+
+
+def format_gate_failures(gate_failures: List) -> str:
+    """Format gate failures for console output."""
+    if not gate_failures:
+        return ""
+
+    output = []
+    output.append("Quality gate failures:")
+    output.append("=" * 50)
+
+    for failure in gate_failures:
+        output.append(f"  Gate: {failure.gate_name}")
+        output.append(f"  Status: {failure.message}")
+        if failure.details:
+            output.append(f"  Details: {failure.details}")
+        output.append("")
+
+    return "\n".join(output)
+
+
+def main():
+    """Main pre-commit hook function."""
+    # Check if hook should be skipped
+    if should_skip_hook():
+        print("Pre-commit hook skipped")
+        sys.exit(0)
+
+    # Get staged files
+    staged_files = get_staged_files()
+
+    if not staged_files:
+        print("No Python files staged for commit")
+        sys.exit(0)
+
+    print(f"Running code review on {len(staged_files)} staged Python files...")
+
+    # Run async code review
+    try:
+        result = asyncio.run(run_code_review(staged_files))
+    except Exception as e:
+        print(f"Pre-commit hook failed: {e}")
+        sys.exit(1)
+
+    # Handle errors
+    if "error" in result:
+        print(f"Code review failed: {result['error']}")
+        print("Commit blocked due to review error.")
+        sys.exit(1)
+
+    # Display results
+    if result["passed"]:
+        print("✅ Code review passed - commit allowed")
+
+        # Show any non-critical findings as warnings
+        if "report" in result and result["report"].findings:
+            non_critical = [
+                f for f in result["report"].findings
+                if f.severity not in [ReviewSeverity.CRITICAL, ReviewSeverity.HIGH]
+            ]
+            if non_critical:
+                print(f"\n⚠️  {len(non_critical)} warnings found (not blocking commit):")
+                for finding in non_critical[:5]:  # Show first 5 warnings
+                    print(f"  {finding.file_path}:{finding.line_number} - {finding.message}")
+                if len(non_critical) > 5:
+                    print(f"  ... and {len(non_critical) - 5} more warnings")
+
+        sys.exit(0)
+    else:
+        print("❌ Code review failed - commit blocked")
+        print()
+
+        # Show critical findings
+        if result.get("critical_findings"):
+            print(format_findings_output(result["critical_findings"]))
+            print()
+
+        # Show gate failures
+        if result.get("critical_gate_failures"):
+            print(format_gate_failures(result["critical_gate_failures"]))
+            print()
+
+        print("Please fix the critical issues above before committing.")
+        print("You can run 'git commit --no-verify' to bypass this check if needed.")
+
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

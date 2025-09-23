@@ -1,0 +1,361 @@
+#!/usr/bin/env python3
+"""
+Nova Forge Pre-push Hook
+Runs comprehensive code review on commits being pushed.
+"""
+
+import sys
+import os
+import subprocess
+import asyncio
+import json
+from pathlib import Path
+from typing import List, Dict, Any, Tuple
+
+# Add the automation directory to the Python path
+AUTOMATION_DIR = Path(__file__).parent.parent
+sys.path.insert(0, str(AUTOMATION_DIR))
+
+try:
+    from code_review.review_engine import ReviewEngine, ReviewSeverity
+    from quality_gates.gate_controller import QualityGateController
+except ImportError as e:
+    print(f"Error importing Nova Forge modules: {e}")
+    print("Please ensure the automation modules are properly installed.")
+    sys.exit(1)
+
+
+def parse_push_args() -> Tuple[str, str, str, str]:
+    """Parse pre-push hook arguments."""
+    if len(sys.argv) < 3:
+        print("Error: pre-push hook requires remote name and URL arguments")
+        sys.exit(1)
+
+    remote_name = sys.argv[1]
+    remote_url = sys.argv[2]
+
+    # Read refs from stdin
+    refs_input = sys.stdin.read().strip()
+
+    if not refs_input:
+        # No refs being pushed
+        return remote_name, remote_url, "", ""
+
+    # Parse the first ref line: local_ref local_sha remote_ref remote_sha
+    ref_line = refs_input.split('\n')[0]
+    parts = ref_line.split()
+
+    if len(parts) >= 4:
+        local_ref = parts[0]
+        local_sha = parts[1]
+        remote_ref = parts[2]
+        remote_sha = parts[3]
+        return remote_name, remote_url, local_ref, remote_sha
+    else:
+        return remote_name, remote_url, "", ""
+
+
+def get_commits_to_push(local_ref: str, remote_sha: str) -> List[str]:
+    """Get list of commits that will be pushed."""
+    try:
+        if remote_sha == "0000000000000000000000000000000000000000":
+            # New branch - get all commits
+            result = subprocess.run(
+                ["git", "rev-list", local_ref],
+                capture_output=True,
+                text=True,
+                check=True
+            )
+        else:
+            # Existing branch - get commits not in remote
+            result = subprocess.run(
+                ["git", "rev-list", f"{remote_sha}..{local_ref}"],
+                capture_output=True,
+                text=True,
+                check=True
+            )
+
+        commits = result.stdout.strip().split('\n') if result.stdout.strip() else []
+        return commits
+
+    except subprocess.CalledProcessError as e:
+        print(f"Error getting commits to push: {e}")
+        return []
+
+
+def get_changed_files_in_commits(commits: List[str]) -> List[str]:
+    """Get all files changed in the given commits."""
+    if not commits:
+        return []
+
+    try:
+        # Get all changed files across all commits
+        all_files = set()
+
+        for commit in commits:
+            result = subprocess.run(
+                ["git", "diff-tree", "--no-commit-id", "--name-only", "-r", commit],
+                capture_output=True,
+                text=True,
+                check=True
+            )
+
+            files = result.stdout.strip().split('\n') if result.stdout.strip() else []
+            all_files.update(files)
+
+        # Filter for Python files and existing files
+        python_files = []
+        for file_path in all_files:
+            if file_path.endswith('.py') and os.path.exists(file_path):
+                python_files.append(file_path)
+
+        return python_files
+
+    except subprocess.CalledProcessError as e:
+        print(f"Error getting changed files: {e}")
+        return []
+
+
+def should_skip_hook() -> bool:
+    """Check if the hook should be skipped."""
+    # Skip if NO_VERIFY is set
+    if os.environ.get('GIT_NO_VERIFY'):
+        return True
+
+    # Skip if SKIP_PREPUSH_REVIEW is set
+    if os.environ.get('SKIP_PREPUSH_REVIEW'):
+        return True
+
+    return False
+
+
+def is_protected_branch(branch_name: str) -> bool:
+    """Check if this is a protected branch that requires stricter review."""
+    protected_branches = ['main', 'master', 'develop', 'release']
+
+    branch_name = branch_name.replace('refs/heads/', '')
+
+    return any(branch_name == protected or branch_name.startswith(f"{protected}/")
+               for protected in protected_branches)
+
+
+async def run_comprehensive_review(files: List[str], is_protected: bool = False) -> Dict[str, Any]:
+    """Run comprehensive code review on the specified files."""
+    if not files:
+        return {
+            "passed": True,
+            "message": "No Python files to review",
+            "findings": []
+        }
+
+    try:
+        # Initialize review engine
+        config_path = AUTOMATION_DIR / "quality_gates" / "gate_policies.yaml"
+        engine = ReviewEngine(str(config_path) if config_path.exists() else None)
+
+        # Get repository root
+        repo_root = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            check=True
+        ).stdout.strip()
+
+        # Review the changed files
+        report = await engine.review_changes(
+            repo_root,
+            changed_files=files
+        )
+
+        # Apply quality gates
+        gate_controller = QualityGateController(str(config_path) if config_path.exists() else None)
+        gate_results, overall_passed = gate_controller.evaluate_gates(report)
+
+        # Define gates that should block pushes
+        if is_protected:
+            blocking_gates = [
+                "critical_findings",
+                "security_findings",
+                "high_findings",
+                "quality_score"
+            ]
+        else:
+            blocking_gates = [
+                "critical_findings",
+                "security_findings"
+            ]
+
+        # Check for blocking gate failures
+        blocking_failures = [
+            r for r in gate_results
+            if r.gate_id in blocking_gates and r.status.value == "failed"
+        ]
+
+        # Get critical and high severity findings
+        critical_findings = [
+            f for f in report.findings
+            if f.severity in [ReviewSeverity.CRITICAL, ReviewSeverity.HIGH]
+        ]
+
+        # Determine if push should be blocked
+        should_block = bool(blocking_failures)
+
+        # For protected branches, also block on quality score
+        if is_protected and report.quality_score < 0.7:
+            should_block = True
+
+        return {
+            "passed": not should_block,
+            "report": report,
+            "gate_results": gate_results,
+            "blocking_failures": blocking_failures,
+            "critical_findings": critical_findings,
+            "overall_passed": overall_passed,
+            "is_protected": is_protected
+        }
+
+    except Exception as e:
+        print(f"Error during code review: {e}")
+        return {
+            "passed": False,
+            "error": str(e),
+            "message": "Code review failed due to an error"
+        }
+
+
+def format_comprehensive_report(result: Dict[str, Any]) -> str:
+    """Format comprehensive review report."""
+    output = []
+
+    if "report" in result:
+        report = result["report"]
+
+        output.append("Code Review Summary")
+        output.append("=" * 50)
+        output.append(f"Files analyzed: {len(report.files_analyzed)}")
+        output.append(f"Total findings: {len(report.findings)}")
+        output.append(f"Quality score: {report.quality_score:.2f}")
+        output.append("")
+
+        # Show severity breakdown
+        if "gate_results" in result:
+            severity_counts = {}
+            for finding in report.findings:
+                severity = finding.severity.value
+                severity_counts[severity] = severity_counts.get(severity, 0) + 1
+
+            if severity_counts:
+                output.append("Findings by severity:")
+                for severity, count in severity_counts.items():
+                    output.append(f"  {severity}: {count}")
+                output.append("")
+
+        # Show blocking failures
+        if result.get("blocking_failures"):
+            output.append("Blocking quality gate failures:")
+            output.append("-" * 30)
+            for failure in result["blocking_failures"]:
+                output.append(f"  ❌ {failure.gate_name}")
+                output.append(f"     {failure.message}")
+                if failure.details:
+                    output.append(f"     {failure.details}")
+                output.append("")
+
+        # Show critical findings
+        if result.get("critical_findings"):
+            output.append("Critical issues (first 5):")
+            output.append("-" * 30)
+            for finding in result["critical_findings"][:5]:
+                output.append(f"  📍 {finding.file_path}:{finding.line_number}")
+                output.append(f"     {finding.severity.value}: {finding.message}")
+                if finding.suggestion:
+                    output.append(f"     💡 {finding.suggestion}")
+                output.append("")
+
+            if len(result["critical_findings"]) > 5:
+                output.append(f"  ... and {len(result['critical_findings']) - 5} more critical issues")
+                output.append("")
+
+    return "\n".join(output)
+
+
+def main():
+    """Main pre-push hook function."""
+    # Check if hook should be skipped
+    if should_skip_hook():
+        print("Pre-push hook skipped")
+        sys.exit(0)
+
+    # Parse push arguments
+    remote_name, remote_url, local_ref, remote_sha = parse_push_args()
+
+    if not local_ref:
+        print("No refs being pushed")
+        sys.exit(0)
+
+    # Check if this is a protected branch
+    is_protected = is_protected_branch(local_ref)
+
+    print(f"Analyzing push to {local_ref} ({'protected' if is_protected else 'standard'} branch)...")
+
+    # Get commits and changed files
+    commits = get_commits_to_push(local_ref, remote_sha)
+    changed_files = get_changed_files_in_commits(commits)
+
+    if not changed_files:
+        print("No Python files changed in this push")
+        sys.exit(0)
+
+    print(f"Running comprehensive review on {len(changed_files)} Python files...")
+    print(f"Commits to push: {len(commits)}")
+
+    # Run comprehensive review
+    try:
+        result = asyncio.run(run_comprehensive_review(changed_files, is_protected))
+    except Exception as e:
+        print(f"Pre-push hook failed: {e}")
+        sys.exit(1)
+
+    # Handle errors
+    if "error" in result:
+        print(f"Code review failed: {result['error']}")
+        print("Push blocked due to review error.")
+        sys.exit(1)
+
+    # Display results
+    if result["passed"]:
+        print("✅ Code review passed - push allowed")
+
+        # Show summary for successful pushes
+        if "report" in result:
+            report = result["report"]
+            print(f"   Quality score: {report.quality_score:.2f}")
+            print(f"   Total findings: {len(report.findings)}")
+
+            # Show any warnings
+            warnings = [
+                f for f in report.findings
+                if f.severity not in [ReviewSeverity.CRITICAL, ReviewSeverity.HIGH]
+            ]
+            if warnings:
+                print(f"   Warnings: {len(warnings)} (not blocking)")
+
+        sys.exit(0)
+    else:
+        print("❌ Code review failed - push blocked")
+        print()
+
+        # Show comprehensive report
+        print(format_comprehensive_report(result))
+
+        if is_protected:
+            print("This is a protected branch with stricter quality requirements.")
+
+        print("Please address the issues above before pushing.")
+        print("You can run 'git push --no-verify' to bypass this check if needed.")
+
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

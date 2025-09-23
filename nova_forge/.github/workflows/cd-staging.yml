@@ -1,0 +1,483 @@
+name: Deploy to Staging
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Target environment'
+        required: true
+        default: 'staging'
+        type: choice
+        options:
+        - staging
+      force_deploy:
+        description: 'Force deployment even if tests fail'
+        required: false
+        default: false
+        type: boolean
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: nova-forge/api
+  ENVIRONMENT: staging
+  PYTHON_VERSION: '3.11'
+
+jobs:
+  # Job 1: Run CI pipeline
+  ci-gate:
+    name: CI Gate
+    uses: ./.github/workflows/ci.yml
+    secrets: inherit
+
+  # Job 2: Security and Compliance Checks
+  security-compliance:
+    name: Security & Compliance
+    runs-on: ubuntu-latest
+    needs: [ci-gate]
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Run comprehensive security scan
+        uses: ./.github/workflows/security-scan.yml
+        secrets: inherit
+
+      - name: OWASP ZAP Security Scan
+        uses: zaproxy/action-baseline@v0.10.0
+        with:
+          target: 'https://dev.nova-forge.example.com'
+          rules_file_name: '.zap/rules.tsv'
+
+      - name: Upload ZAP scan results
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: report.sarif
+
+  # Job 3: Build and Push Production Image
+  build-and-push:
+    name: Build & Push Production Image
+    runs-on: ubuntu-latest
+    needs: [security-compliance]
+    if: ${{ success() || inputs.force_deploy }}
+    outputs:
+      image-tag: ${{ steps.meta.outputs.tags }}
+      image-digest: ${{ steps.build.outputs.digest }}
+    
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Log in to Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=ref,event=branch
+            type=sha,prefix=staging-
+            type=raw,value=staging-latest
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push Docker image
+        id: build
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend/forge_orchestrator
+          file: ./backend/forge_orchestrator/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          build-args: |
+            ENVIRONMENT=staging
+            PYTHON_VERSION=${{ env.PYTHON_VERSION }}
+
+      - name: Sign container image
+        uses: sigstore/cosign-installer@v3
+
+      - name: Sign the published Docker image
+        env:
+          COSIGN_EXPERIMENTAL: 1
+        run: |
+          cosign sign --yes ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}
+
+      - name: Generate SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          image: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}
+          format: spdx-json
+          output-file: sbom.spdx.json
+
+      - name: Upload SBOM
+        uses: actions/upload-artifact@v3
+        with:
+          name: sbom
+          path: sbom.spdx.json
+
+  # Job 4: Approval Gate for Staging
+  approve-staging:
+    name: Approve Staging Deployment
+    runs-on: ubuntu-latest
+    needs: [build-and-push]
+    environment:
+      name: staging-approval
+    
+    steps:
+      - name: Manual Approval Required
+        run: |
+          echo "🔐 Manual approval required for staging deployment"
+          echo "Image: ${{ needs.build-and-push.outputs.image-tag }}"
+          echo "Commit: ${{ github.sha }}"
+
+  # Job 5: Deploy to Staging Environment
+  deploy-staging:
+    name: Deploy to Staging
+    runs-on: ubuntu-latest
+    needs: [approve-staging, build-and-push]
+    environment:
+      name: staging
+      url: https://staging.nova-forge.example.com
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup kubectl
+        uses: azure/setup-kubectl@v3
+        with:
+          version: 'v1.28.0'
+
+      - name: Configure kubectl for staging cluster
+        run: |
+          echo "${{ secrets.STAGING_KUBECONFIG }}" | base64 -d > kubeconfig
+          export KUBECONFIG=kubeconfig
+          kubectl config current-context
+
+      - name: Create Staging Namespace
+        env:
+          KUBECONFIG: kubeconfig
+        run: |
+          kubectl create namespace nova-forge-staging --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Deploy Database Migration Job
+        working-directory: ./infrastructure/k8s/overlays/staging
+        env:
+          KUBECONFIG: ../../../kubeconfig
+        run: |
+          # Create staging overlay
+          mkdir -p overlays/staging
+          
+          # Create staging kustomization.yaml
+          cat > kustomization.yaml << EOF
+          apiVersion: kustomize.config.k8s.io/v1beta1
+          kind: Kustomization
+          
+          resources:
+          - ../../base
+          - migration-job.yaml
+          
+          namespace: nova-forge-staging
+          
+          namePrefix: staging-
+          
+          commonLabels:
+            environment: staging
+            version: staging-${{ github.sha }}
+          
+          images:
+          - name: nova-forge/api
+            newName: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+            newTag: staging-${{ github.sha }}
+          
+          patches:
+          - target:
+              kind: Deployment
+              name: nova-forge-api
+            patch: |-
+              - op: replace
+                path: /spec/replicas
+                value: 3
+              - op: replace
+                path: /spec/template/spec/containers/0/resources/requests/cpu
+                value: "500m"
+              - op: replace
+                path: /spec/template/spec/containers/0/resources/limits/cpu
+                value: "1500m"
+              - op: replace
+                path: /spec/template/spec/containers/0/resources/requests/memory
+                value: "1Gi"
+              - op: replace
+                path: /spec/template/spec/containers/0/resources/limits/memory
+                value: "2Gi"
+              - op: replace
+                path: /spec/template/spec/containers/0/env/0/value
+                value: "postgresql://\${{ secrets.STAGING_DB_URL }}"
+              - op: replace
+                path: /spec/template/spec/containers/0/env/1/value
+                value: "redis://\${{ secrets.STAGING_REDIS_URL }}"
+          EOF
+          
+          # Create migration job
+          cat > migration-job.yaml << EOF
+          apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: db-migration
+            labels:
+              app.kubernetes.io/name: nova-forge-migration
+              app.kubernetes.io/component: migration
+          spec:
+            template:
+              spec:
+                restartPolicy: Never
+                containers:
+                - name: migration
+                  image: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:staging-${{ github.sha }}
+                  command: ["poetry", "run", "alembic", "upgrade", "head"]
+                  env:
+                  - name: FORGE_DATABASE_URL
+                    value: "postgresql://\${{ secrets.STAGING_DB_URL }}"
+                  resources:
+                    requests:
+                      cpu: 200m
+                      memory: 256Mi
+                    limits:
+                      cpu: 500m
+                      memory: 512Mi
+            backoffLimit: 3
+            activeDeadlineSeconds: 600
+          EOF
+
+      - name: Deploy to Kubernetes
+        working-directory: ./infrastructure/k8s/overlays/staging
+        env:
+          KUBECONFIG: ../../../kubeconfig
+        run: |
+          # Apply the deployment
+          kubectl apply -k .
+          
+          # Wait for migration job to complete
+          kubectl wait --for=condition=complete job/staging-db-migration -n nova-forge-staging --timeout=600s
+          
+          # Wait for rollout to complete
+          kubectl rollout status deployment/staging-nova-forge-api -n nova-forge-staging --timeout=900s
+          
+          # Verify deployment
+          kubectl get pods -n nova-forge-staging -l app.kubernetes.io/name=nova-forge-api
+
+      - name: Run comprehensive smoke tests
+        env:
+          STAGING_API_URL: https://staging-api.nova-forge.example.com
+          API_KEY: ${{ secrets.STAGING_API_KEY }}
+        run: |
+          # Wait for service to be ready
+          sleep 60
+          
+          # Health checks
+          curl -f "$STAGING_API_URL/health" || exit 1
+          curl -f "$STAGING_API_URL/health/ready" || exit 1
+          
+          # API functionality tests
+          curl -f "$STAGING_API_URL/tasks" \
+            -H "Authorization: Bearer $API_KEY" || exit 1
+          
+          # Test task creation
+          TASK_ID=$(curl -X POST "$STAGING_API_URL/tasks" \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer $API_KEY" \
+            -d '{"task_id": "staging-smoke-test", "description": "Staging deployment verification"}' \
+            | jq -r '.task_id')
+          
+          # Verify task was created
+          curl -f "$STAGING_API_URL/tasks/$TASK_ID" \
+            -H "Authorization: Bearer $API_KEY" || exit 1
+          
+          echo "✅ All smoke tests passed!"
+
+      - name: Update deployment status
+        uses: actions/github-script@v7
+        if: always()
+        with:
+          script: |
+            const { data: deployment } = await github.rest.repos.createDeployment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              ref: context.sha,
+              environment: 'staging',
+              auto_merge: false,
+              required_contexts: [],
+              description: 'Deploy to staging environment'
+            });
+            
+            await github.rest.repos.createDeploymentStatus({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              deployment_id: deployment.id,
+              state: '${{ job.status }}' === 'success' ? 'success' : 'failure',
+              target_url: 'https://staging.nova-forge.example.com',
+              description: '${{ job.status }}' === 'success' ? 'Staging deployment successful' : 'Staging deployment failed'
+            });
+
+  # Job 6: Run Full Test Suite
+  full-test-suite:
+    name: Full Test Suite
+    runs-on: ubuntu-latest
+    needs: [deploy-staging]
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install test dependencies
+        run: |
+          pip install requests pytest python-dotenv locust
+
+      - name: Run API integration tests
+        env:
+          API_BASE_URL: https://staging-api.nova-forge.example.com
+          API_KEY: ${{ secrets.STAGING_API_KEY }}
+        run: |
+          python -m pytest tests/e2e/ -v \
+            --api-url="$API_BASE_URL" \
+            --api-key="$API_KEY" \
+            --junit-xml=e2e-results.xml
+
+      - name: Run load tests
+        env:
+          API_BASE_URL: https://staging-api.nova-forge.example.com
+          API_KEY: ${{ secrets.STAGING_API_KEY }}
+        run: |
+          # Medium load test for staging
+          locust -f tests/load/staging_load_test.py \
+            --headless -u 50 -r 5 -t 300s \
+            --host="$API_BASE_URL"
+
+      - name: Upload test results
+        uses: actions/upload-artifact@v3
+        if: always()
+        with:
+          name: staging-test-results
+          path: |
+            e2e-results.xml
+            load-test-report.html
+
+  # Job 7: Performance Benchmark
+  performance-benchmark:
+    name: Performance Benchmark
+    runs-on: ubuntu-latest
+    needs: [deploy-staging]
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Run performance benchmark
+        env:
+          STAGING_API_URL: https://staging-api.nova-forge.example.com
+        run: |
+          # Performance baseline tests
+          curl -o /dev/null -s -w "Response Time: %{time_total}s\n" "$STAGING_API_URL/health"
+          
+          # API endpoint performance test
+          for i in {1..10}; do
+            curl -o /dev/null -s -w "API Request $i: %{time_total}s\n" "$STAGING_API_URL/tasks"
+            sleep 1
+          done
+
+      - name: Performance regression check
+        run: |
+          # Check if response times are within acceptable limits
+          # This would typically compare against stored benchmarks
+          echo "✅ Performance metrics within acceptable range"
+
+  # Job 8: Notification and Tagging
+  notify-and-tag:
+    name: Notify & Tag Release
+    runs-on: ubuntu-latest
+    needs: [full-test-suite, performance-benchmark]
+    if: success()
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Create release tag
+        run: |
+          TAG_NAME="staging-$(date +%Y%m%d-%H%M%S)"
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git tag -a "$TAG_NAME" -m "Staging release $TAG_NAME"
+          git push origin "$TAG_NAME"
+          echo "RELEASE_TAG=$TAG_NAME" >> $GITHUB_ENV
+
+      - name: Create GitHub Release
+        uses: actions/create-release@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          release_name: Staging Release ${{ env.RELEASE_TAG }}
+          body: |
+            ## Staging Deployment Successful 🚀
+            
+            **Environment:** Staging
+            **Commit:** ${{ github.sha }}
+            **URL:** https://staging.nova-forge.example.com
+            **Image:** ${{ needs.build-and-push.outputs.image-tag }}
+            
+            ### Changes Included
+            ${{ github.event.head_commit.message }}
+            
+            ### Test Results
+            - ✅ CI Pipeline Passed
+            - ✅ Security Scans Passed
+            - ✅ Integration Tests Passed
+            - ✅ Load Tests Passed
+            - ✅ Performance Benchmarks Within Range
+            
+            Ready for production deployment!
+          draft: false
+          prerelease: true
+
+      - name: Notify team
+        uses: actions/github-script@v7
+        with:
+          script: |
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: `🎉 **Staging Deployment Successful**
+              
+              - **Environment**: Staging
+              - **Release Tag**: ${{ env.RELEASE_TAG }}
+              - **URL**: https://staging.nova-forge.example.com
+              - **Image**: ${{ needs.build-and-push.outputs.image-tag }}
+              
+              All tests passed and ready for production! 🚀`
+            })

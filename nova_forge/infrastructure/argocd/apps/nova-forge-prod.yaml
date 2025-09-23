@@ -1,0 +1,169 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nova-forge-prod
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+  labels:
+    app.kubernetes.io/name: nova-forge
+    app.kubernetes.io/instance: nova-forge-prod
+    app.kubernetes.io/component: orchestrator
+    environment: production
+    criticality: high
+  annotations:
+    argocd.argoproj.io/sync-wave: "300"
+    argocd.argoproj.io/compare-options: IgnoreExtraneous
+    argocd.argoproj.io/sync-options: ApplyOutOfSyncOnly=true
+    notifications.argoproj.io/subscribe.on-deployed.slack: nova-prod-alerts
+    notifications.argoproj.io/subscribe.on-health-degraded.slack: nova-prod-alerts
+    notifications.argoproj.io/subscribe.on-sync-failed.slack: nova-prod-alerts
+    notifications.argoproj.io/subscribe.on-deployed.email: prod-team@nova-forge.io
+    notifications.argoproj.io/subscribe.on-sync-failed.pagerduty: nova-forge-prod
+spec:
+  project: nova-forge-prod
+
+  sources:
+    # Main application source - tagged releases only
+    - repoURL: https://github.com/nova-forge/nova-forge
+      targetRevision: v1.0.0  # Use specific version tags
+      path: helm/nova-forge
+      helm:
+        releaseName: nova-forge-prod
+        valueFiles:
+          - values.yaml
+          - values.prod.yaml
+        parameters:
+          - name: image.tag
+            value: v1.0.0  # Match the release version
+          - name: global.environment
+            value: production
+          - name: replicaCount
+            value: "3"
+
+    # Production secrets - separate repo with strict access
+    - repoURL: https://github.com/nova-forge/nova-forge-secrets-prod
+      targetRevision: main
+      path: production
+      directory:
+        recurse: false
+        include: "sealed-*.yaml"  # Only sealed secrets
+
+    # Production config maps
+    - repoURL: https://github.com/nova-forge/nova-forge-config
+      targetRevision: production
+      path: production
+      directory:
+        recurse: false
+        include: "*.yaml"
+
+  destination:
+    server: https://prod-cluster.nova-forge.io:6443  # Production cluster
+    namespace: nova-prod
+
+  syncPolicy:
+    # Manual sync for production - no automated deployment
+    automated: false
+    syncOptions:
+      - CreateNamespace=true
+      - PrunePropagationPolicy=background
+      - PruneLast=true
+      - RespectIgnoreDifferences=true
+      - ApplyOutOfSyncOnly=true
+      - ServerSideApply=true
+      - Validate=true
+      - FailOnSharedResource=true
+    retry:
+      limit: 3  # Limited retries for production
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m
+    managedNamespaceMetadata:
+      labels:
+        environment: production
+        managed-by: argocd
+        compliance: required
+        backup: enabled
+      annotations:
+        team: nova-forge-prod
+        contact: prod-team@nova-forge.io
+        sla: "99.99"
+        backup-policy: daily
+        dr-enabled: "true"
+
+  revisionHistoryLimit: 30  # Keep more history for production
+
+  ignoreDifferences:
+    # Ignore HPA-managed replicas
+    - group: apps
+      kind: Deployment
+      jsonPointers:
+        - /spec/replicas
+    # Ignore HPA status
+    - group: autoscaling
+      kind: HorizontalPodAutoscaler
+      jsonPointers:
+        - /status
+    # Ignore service cluster IP
+    - group: v1
+      kind: Service
+      jsonPointers:
+        - /spec/clusterIP
+    # Ignore PVC volume names
+    - group: v1
+      kind: PersistentVolumeClaim
+      jsonPointers:
+        - /spec/volumeName
+
+  info:
+    - name: "Environment"
+      value: "Production"
+    - name: "Team"
+      value: "Nova Forge Production"
+    - name: "Slack Channel"
+      value: "#nova-prod-alerts"
+    - name: "PagerDuty"
+      value: "nova-forge-prod"
+    - name: "Runbook"
+      value: "https://wiki.nova-forge.io/runbooks/production"
+    - name: "Disaster Recovery"
+      value: "https://wiki.nova-forge.io/dr/nova-forge"
+    - name: "SLA"
+      value: "99.99%"
+    - name: "Change Control"
+      value: "Required"
+
+  # Health assessment rules
+  health:
+    progressDeadlineSeconds: 1200  # 20 minutes for production
+
+  # Resource tracking for production
+  resourceTracking:
+    method: annotation
+
+---
+# Production-specific sync windows
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nova-forge-prod-sync-windows
+  namespace: argocd
+data:
+  sync-windows: |
+    - kind: allow
+      schedule: "0 2-4 * * TUE-THU"  # Tuesdays-Thursdays 2-4 AM
+      duration: 2h
+      applications:
+        - nova-forge-prod
+      manualSync: true
+    - kind: deny
+      schedule: "* * * * FRI-MON"  # No deployments Friday-Monday
+      duration: 72h
+      applications:
+        - nova-forge-prod
+    - kind: deny
+      schedule: "0 0 1 12 *"  # Block December deployments
+      duration: 744h
+      applications:
+        - nova-forge-prod

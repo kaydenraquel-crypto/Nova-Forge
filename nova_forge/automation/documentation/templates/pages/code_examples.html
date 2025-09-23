@@ -1,0 +1,369 @@
+{% extends "layouts/base.html" %}
+
+{% block title %}Code Examples - {{ project_name }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <section id="examples">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <div>
+                <h1><i class="fas fa-terminal me-3"></i>Code Examples</h1>
+                <p class="lead">Ready-to-use code examples for {{ project_name }} APIs</p>
+            </div>
+            <div>
+                <span class="badge bg-primary">{{ total_examples }} Examples</span>
+                <span class="badge bg-info">{{ languages|length }} Languages</span>
+            </div>
+        </div>
+
+        <!-- Language Filter -->
+        <div class="card mb-4">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <h6 class="me-3 mb-0">Filter by Language:</h6>
+                    <div class="btn-group" role="group">
+                        <button type="button" class="btn btn-outline-primary active" data-language="all">
+                            All Languages
+                        </button>
+                        {% for language in languages %}
+                        <button type="button" class="btn btn-outline-primary" data-language="{{ language }}">
+                            {{ language|title }}
+                        </button>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Examples by Service -->
+        {% for service_name, service_examples in examples.items() %}
+        <section id="examples-{{ service_name }}" class="mb-5">
+            <div class="card">
+                <div class="card-header">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <h2><i class="fas fa-code me-2"></i>{{ service_name|title }} Examples</h2>
+                        <div>
+                            <span class="badge bg-secondary">{{ service_examples.examples|length }} Examples</span>
+                            <span class="badge bg-info">{{ service_examples.base_url }}</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-body">
+                    {% if service_examples.examples %}
+                    <!-- Group examples by operation -->
+                    {% set operations = {} %}
+                    {% for example in service_examples.examples %}
+                        {% set _ = operations.setdefault(example.operation_id, []).append(example) %}
+                    {% endfor %}
+
+                    {% for operation_id, operation_examples in operations.items() %}
+                    <div class="operation-section mb-4">
+                        <h4 class="border-bottom pb-2">{{ operation_examples[0].description }}</h4>
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <p><strong>Endpoint:</strong>
+                                    <span class="api-method {{ operation_examples[0].method|lower }}">{{ operation_examples[0].method }}</span>
+                                    <code>{{ operation_examples[0].path }}</code>
+                                </p>
+                            </div>
+                            {% if operation_examples[0].test_result %}
+                            <div class="col-md-6">
+                                <p><strong>Test Status:</strong>
+                                    {% if operation_examples[0].test_result.success %}
+                                    <span class="status-badge status-healthy">
+                                        <i class="fas fa-check-circle me-1"></i>Tested
+                                    </span>
+                                    {% else %}
+                                    <span class="status-badge status-unhealthy">
+                                        <i class="fas fa-exclamation-circle me-1"></i>Failed
+                                    </span>
+                                    {% endif %}
+                                </p>
+                            </div>
+                            {% endif %}
+                        </div>
+
+                        <!-- Language Tabs -->
+                        <ul class="nav nav-tabs" role="tablist">
+                            {% for example in operation_examples %}
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link {% if loop.first %}active{% endif %} language-tab"
+                                        data-language="{{ example.language }}"
+                                        data-bs-toggle="tab"
+                                        data-bs-target="#{{ operation_id }}-{{ example.language }}"
+                                        type="button" role="tab">
+                                    <i class="{% if example.language == 'python' %}fab fa-python{% elif example.language == 'javascript' %}fab fa-js-square{% else %}fas fa-terminal{% endif %} me-1"></i>
+                                    {{ example.language|title }}
+                                </button>
+                            </li>
+                            {% endfor %}
+                        </ul>
+
+                        <div class="tab-content">
+                            {% for example in operation_examples %}
+                            <div class="tab-pane fade {% if loop.first %}show active{% endif %} language-content"
+                                 data-language="{{ example.language }}"
+                                 id="{{ operation_id }}-{{ example.language }}"
+                                 role="tabpanel">
+
+                                <div class="code-block">
+                                    <pre><code class="language-{% if example.language == 'curl' %}bash{% else %}{{ example.language }}{% endif %}">{{ example.code }}</code></pre>
+                                </div>
+
+                                <!-- Example Parameters -->
+                                {% if example.parameters %}
+                                <div class="mt-3">
+                                    <h6>Example Parameters:</h6>
+
+                                    {% if example.parameters.path %}
+                                    <div class="mb-2">
+                                        <strong>Path Parameters:</strong>
+                                        <div class="ms-3">
+                                            {% for name, value in example.parameters.path.items() %}
+                                            <code>{{ name }}: {{ value }}</code>{% if not loop.last %}, {% endif %}
+                                            {% endfor %}
+                                        </div>
+                                    </div>
+                                    {% endif %}
+
+                                    {% if example.parameters.query %}
+                                    <div class="mb-2">
+                                        <strong>Query Parameters:</strong>
+                                        <div class="ms-3">
+                                            {% for name, value in example.parameters.query.items() %}
+                                            <code>{{ name }}: {{ value }}</code>{% if not loop.last %}, {% endif %}
+                                            {% endfor %}
+                                        </div>
+                                    </div>
+                                    {% endif %}
+
+                                    {% if example.parameters.headers %}
+                                    <div class="mb-2">
+                                        <strong>Headers:</strong>
+                                        <div class="ms-3">
+                                            {% for name, value in example.parameters.headers.items() %}
+                                            {% if name != 'Content-Type' or value != 'application/json' %}
+                                            <code>{{ name }}: {{ value }}</code><br>
+                                            {% endif %}
+                                            {% endfor %}
+                                        </div>
+                                    </div>
+                                    {% endif %}
+
+                                    {% if example.parameters.body %}
+                                    <div class="mb-2">
+                                        <strong>Request Body:</strong>
+                                        <div class="code-block mt-2">
+                                            <pre><code class="language-json">{{ example.parameters.body | tojson(indent=2) }}</code></pre>
+                                        </div>
+                                    </div>
+                                    {% endif %}
+                                </div>
+                                {% endif %}
+
+                                <!-- Test Results -->
+                                {% if example.test_result and example.test_result.tested %}
+                                <div class="mt-3">
+                                    <h6>Test Results:</h6>
+                                    <div class="alert {% if example.test_result.success %}alert-success{% else %}alert-danger{% endif %}">
+                                        <div class="d-flex justify-content-between">
+                                            <div>
+                                                <strong>Status:</strong>
+                                                {% if example.test_result.success %}
+                                                <i class="fas fa-check-circle text-success"></i> Success
+                                                {% else %}
+                                                <i class="fas fa-times-circle text-danger"></i> Failed
+                                                {% endif %}
+                                            </div>
+                                            {% if example.test_result.status_code %}
+                                            <div>
+                                                <strong>HTTP Status:</strong> {{ example.test_result.status_code }}
+                                            </div>
+                                            {% endif %}
+                                        </div>
+
+                                        {% if example.test_result.error %}
+                                        <div class="mt-2">
+                                            <strong>Error:</strong> {{ example.test_result.error }}
+                                        </div>
+                                        {% endif %}
+
+                                        {% if example.test_result.response_body %}
+                                        <details class="mt-2">
+                                            <summary><strong>Response Body</strong></summary>
+                                            <div class="code-block mt-2">
+                                                <pre><code class="language-json">{{ example.test_result.response_body | tojson(indent=2) }}</code></pre>
+                                            </div>
+                                        </details>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                                {% endif %}
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                    {% else %}
+                    <div class="alert alert-info">
+                        <i class="fas fa-info-circle me-2"></i>
+                        No code examples available for this service.
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </section>
+        {% endfor %}
+
+        <!-- Quick Start Guide -->
+        <section id="quick-start" class="mb-5">
+            <div class="card">
+                <div class="card-header">
+                    <h2><i class="fas fa-rocket me-2"></i>Quick Start Guide</h2>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <div class="card h-100 border-primary">
+                                <div class="card-body">
+                                    <h5 class="card-title text-primary">
+                                        <i class="fab fa-python me-2"></i>Python
+                                    </h5>
+                                    <p class="card-text">Install the requests library and start making API calls.</p>
+                                    <div class="code-block">
+                                        <pre><code class="language-bash">pip install requests</code></pre>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <div class="card h-100 border-warning">
+                                <div class="card-body">
+                                    <h5 class="card-title text-warning">
+                                        <i class="fab fa-js-square me-2"></i>JavaScript
+                                    </h5>
+                                    <p class="card-text">Use fetch API or axios for HTTP requests.</p>
+                                    <div class="code-block">
+                                        <pre><code class="language-bash">npm install axios</code></pre>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <div class="card h-100 border-success">
+                                <div class="card-body">
+                                    <h5 class="card-title text-success">
+                                        <i class="fas fa-terminal me-2"></i>cURL
+                                    </h5>
+                                    <p class="card-text">Command-line tool for testing API endpoints.</p>
+                                    <div class="code-block">
+                                        <pre><code class="language-bash">curl --version</code></pre>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mt-4">
+                        <h5>Authentication</h5>
+                        <p>Most {{ project_name }} APIs require authentication. Include your API token in the Authorization header:</p>
+                        <div class="code-block">
+                            <pre><code class="language-bash">Authorization: Bearer YOUR_API_TOKEN</code></pre>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </section>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Language filtering
+    const languageButtons = document.querySelectorAll('[data-language]');
+    const languageTabs = document.querySelectorAll('.language-tab');
+    const languageContent = document.querySelectorAll('.language-content');
+
+    languageButtons.forEach(button => {
+        button.addEventListener('click', function() {
+            const selectedLanguage = this.dataset.language;
+
+            // Update active button
+            languageButtons.forEach(btn => btn.classList.remove('active'));
+            this.classList.add('active');
+
+            // Show/hide content based on language
+            if (selectedLanguage === 'all') {
+                languageTabs.forEach(tab => tab.style.display = 'block');
+                languageContent.forEach(content => content.style.display = 'block');
+            } else {
+                languageTabs.forEach(tab => {
+                    tab.style.display = tab.dataset.language === selectedLanguage ? 'block' : 'none';
+                });
+                languageContent.forEach(content => {
+                    content.style.display = content.dataset.language === selectedLanguage ? 'block' : 'none';
+                });
+
+                // Activate first visible tab in each operation
+                document.querySelectorAll('.nav-tabs').forEach(tabContainer => {
+                    const visibleTabs = tabContainer.querySelectorAll('.language-tab[style="display: block"], .language-tab:not([style])');
+                    if (visibleTabs.length > 0) {
+                        // Remove active from all tabs in this container
+                        tabContainer.querySelectorAll('.language-tab').forEach(tab => {
+                            tab.classList.remove('active');
+                            tab.setAttribute('aria-selected', 'false');
+                        });
+
+                        // Activate first visible tab
+                        visibleTabs[0].classList.add('active');
+                        visibleTabs[0].setAttribute('aria-selected', 'true');
+
+                        // Show corresponding content
+                        const targetId = visibleTabs[0].dataset.bsTarget;
+                        if (targetId) {
+                            const targetContent = document.querySelector(targetId);
+                            if (targetContent) {
+                                // Hide all tab content in this group
+                                const tabContent = targetContent.closest('.tab-content');
+                                tabContent.querySelectorAll('.tab-pane').forEach(pane => {
+                                    pane.classList.remove('show', 'active');
+                                });
+
+                                // Show target content
+                                targetContent.classList.add('show', 'active');
+                            }
+                        }
+                    }
+                });
+            }
+        });
+    });
+
+    // Copy code functionality
+    document.querySelectorAll('.code-block pre').forEach(pre => {
+        const copyButton = document.createElement('button');
+        copyButton.className = 'btn btn-sm btn-outline-light position-absolute top-0 end-0 m-2';
+        copyButton.innerHTML = '<i class="fas fa-copy"></i>';
+        copyButton.style.zIndex = '10';
+
+        copyButton.addEventListener('click', async () => {
+            const code = pre.querySelector('code');
+            try {
+                await navigator.clipboard.writeText(code.textContent);
+                copyButton.innerHTML = '<i class="fas fa-check text-success"></i>';
+                setTimeout(() => {
+                    copyButton.innerHTML = '<i class="fas fa-copy"></i>';
+                }, 2000);
+            } catch (err) {
+                console.error('Failed to copy code:', err);
+            }
+        });
+
+        pre.style.position = 'relative';
+        pre.appendChild(copyButton);
+    });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,220 @@
+# Default values for test-infrastructure.
+# This is a YAML-formatted file.
+
+global:
+  imageRegistry: ""
+  imagePullSecrets: []
+  storageClass: ""
+
+# Test Executor Configuration
+testExecutor:
+  enabled: true
+  replicaCount: 3
+  image:
+    registry: nova-forge
+    repository: test-executor
+    tag: "latest"
+    pullPolicy: Always
+  serviceAccount:
+    create: true
+    annotations: {}
+    name: ""
+  podAnnotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "8080"
+    prometheus.io/path: "/metrics"
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    fsGroup: 65534
+  securityContext: {}
+  service:
+    type: ClusterIP
+    port: 80
+    targetPort: 8080
+    metricsPort: 8090
+  resources:
+    limits:
+      cpu: 1000m
+      memory: 2Gi
+    requests:
+      cpu: 250m
+      memory: 512Mi
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 20
+    targetCPUUtilizationPercentage: 70
+    targetMemoryUtilizationPercentage: 80
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  config:
+    maxParallelTests: 10
+    defaultTimeout: 3600
+    retryAttempts: 3
+    isolationEnabled: true
+    cleanupAfterTest: true
+
+# Test Environment Manager Configuration
+testEnvironmentManager:
+  enabled: true
+  replicaCount: 2
+  image:
+    registry: nova-forge
+    repository: test-environment-manager
+    tag: "latest"
+    pullPolicy: Always
+  serviceAccount:
+    create: true
+    annotations: {}
+    name: ""
+  podAnnotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "8080"
+    prometheus.io/path: "/metrics"
+  service:
+    type: ClusterIP
+    port: 80
+    targetPort: 8080
+    metricsPort: 8090
+  resources:
+    limits:
+      cpu: 500m
+      memory: 1Gi
+    requests:
+      cpu: 100m
+      memory: 256Mi
+  autoscaling:
+    enabled: true
+    minReplicas: 1
+    maxReplicas: 5
+    targetCPUUtilizationPercentage: 60
+    targetMemoryUtilizationPercentage: 70
+  config:
+    provisioningTimeout: 300
+    maxEnvironments: 10
+    defaultNamespacePrefix: "nova-forge-test-env"
+    autoCleanup: true
+    cleanupInterval: 300
+
+# Storage Configuration
+storage:
+  testData:
+    enabled: true
+    size: 50Gi
+    storageClassName: "standard"
+    accessMode: ReadWriteMany
+  testReports:
+    enabled: true
+    size: 100Gi
+    storageClassName: "standard"
+    accessMode: ReadWriteMany
+  testArtifacts:
+    enabled: true
+    size: 25Gi
+    storageClassName: "standard"
+    accessMode: ReadWriteMany
+
+# Test Environment Configuration
+testEnvironments:
+  enabled: true
+  count: 3
+  namespacePrefix: "nova-forge-test-env"
+  networkPolicies:
+    enabled: true
+    isolationMode: "strict"
+  resourceQuotas:
+    enabled: true
+    cpu:
+      requests: "2"
+      limits: "4"
+    memory:
+      requests: "4Gi"
+      limits: "8Gi"
+    pods: "10"
+    persistentVolumeClaims: "5"
+  storage:
+    enabled: true
+    size: 10Gi
+    storageClassName: "fast-ssd"
+
+# Redis Configuration (for test queues and caching)
+redis:
+  enabled: true
+  architecture: standalone
+  auth:
+    enabled: false
+  master:
+    persistence:
+      enabled: true
+      size: 5Gi
+      storageClass: "fast-ssd"
+    resources:
+      limits:
+        cpu: 500m
+        memory: 1Gi
+      requests:
+        cpu: 100m
+        memory: 256Mi
+
+# PostgreSQL Configuration (for test metadata and results)
+postgresql:
+  enabled: true
+  auth:
+    existingSecret: "nova-forge-testing-db-secret"
+    database: "testing"
+  primary:
+    persistence:
+      enabled: true
+      size: 20Gi
+      storageClass: "fast-ssd"
+    resources:
+      limits:
+        cpu: 1000m
+        memory: 2Gi
+      requests:
+        cpu: 250m
+        memory: 512Mi
+
+# Monitoring Configuration
+monitoring:
+  enabled: true
+  serviceMonitor:
+    enabled: true
+    namespace: "monitoring"
+    labels:
+      prometheus: "kube-prometheus"
+  prometheusRule:
+    enabled: true
+    namespace: "monitoring"
+    labels:
+      prometheus: "kube-prometheus"
+
+# Network Policies
+networkPolicies:
+  enabled: true
+  isolationMode: "strict"
+
+# RBAC Configuration
+rbac:
+  create: true
+
+# Pod Security Policies
+podSecurityPolicy:
+  enabled: false
+
+# Node Selector for all components
+nodeSelector: {}
+
+# Tolerations for all components
+tolerations: []
+
+# Affinity rules for all components
+affinity: {}
+
+# Extra labels to apply to all resources
+extraLabels: {}
+
+# Extra annotations to apply to all resources
+extraAnnotations: {}

@@ -1,0 +1,252 @@
+# PostgreSQL Connection Pool Configuration
+# This file defines the connection pool settings for Nova Forge
+
+# Default configuration (can be overridden by environment variables)
+default: &default
+  # Database connection settings
+  host: ${DB_HOST:localhost}
+  port: ${DB_PORT:5432}
+  database: ${DB_NAME:nova_forge}
+  user: ${DB_USER:nova}
+  password: ${DB_PASSWORD:}
+
+  # Connection pool sizing
+  pool:
+    min_size: 5                  # Minimum number of connections to maintain
+    max_size: 20                 # Maximum number of connections allowed
+    max_queries: 50000           # Maximum queries before connection reset
+    max_inactive_lifetime: 300   # Max seconds a connection can be idle
+
+  # Timeout settings (in seconds)
+  timeouts:
+    connection: 10.0             # Timeout for establishing new connection
+    command: 10.0                # Timeout for executing commands
+    query: 60.0                  # Default query execution timeout
+    health_check: 5.0            # Health check query timeout
+
+  # Health monitoring
+  health:
+    check_interval: 30.0         # Seconds between health checks
+    max_failed_checks: 3         # Max consecutive failures before degraded
+    enable_auto_recovery: true   # Automatically attempt reconnection
+
+  # Retry and reconnection settings
+  retry:
+    max_attempts: 5              # Maximum reconnection attempts
+    initial_interval: 1.0        # Initial retry interval (seconds)
+    backoff_multiplier: 2.0      # Exponential backoff multiplier
+    max_interval: 60.0           # Maximum retry interval
+
+  # Performance tuning
+  performance:
+    statement_cache: true        # Enable prepared statement caching
+    cache_size: 1024            # Number of statements to cache
+    enable_ssl: false           # Enable SSL connections
+
+  # Server settings (PostgreSQL specific)
+  server_settings:
+    jit: "off"                   # Disable JIT for consistent performance
+    statement_timeout: "60000"   # 60 second statement timeout
+    idle_in_transaction_session_timeout: "60000"  # 60 second idle timeout
+
+# Development environment
+development:
+  <<: *default
+  pool:
+    min_size: 2
+    max_size: 10
+    max_queries: 10000
+    max_inactive_lifetime: 60
+
+  timeouts:
+    connection: 5.0
+    command: 5.0
+    query: 30.0
+    health_check: 3.0
+
+  health:
+    check_interval: 60.0
+    max_failed_checks: 5
+    enable_auto_recovery: true
+
+  performance:
+    statement_cache: true
+    cache_size: 512
+    enable_ssl: false
+
+# Staging environment
+staging:
+  <<: *default
+  host: ${DB_HOST:staging-db.nova-forge.internal}
+
+  pool:
+    min_size: 10
+    max_size: 30
+    max_queries: 100000
+    max_inactive_lifetime: 600
+
+  performance:
+    statement_cache: true
+    cache_size: 2048
+    enable_ssl: true
+
+  server_settings:
+    jit: "on"
+    statement_timeout: "120000"     # 2 minute timeout
+    idle_in_transaction_session_timeout: "120000"
+
+# Production environment
+production:
+  <<: *default
+  host: ${DB_HOST:prod-db.nova-forge.internal}
+
+  pool:
+    min_size: 20
+    max_size: 50
+    max_queries: 100000
+    max_inactive_lifetime: 900
+
+  timeouts:
+    connection: 15.0
+    command: 15.0
+    query: 120.0
+    health_check: 10.0
+
+  health:
+    check_interval: 15.0           # More frequent health checks
+    max_failed_checks: 2           # Faster failure detection
+    enable_auto_recovery: true
+
+  retry:
+    max_attempts: 10
+    initial_interval: 0.5
+    backoff_multiplier: 1.5
+    max_interval: 30.0
+
+  performance:
+    statement_cache: true
+    cache_size: 4096
+    enable_ssl: true              # Always use SSL in production
+
+  server_settings:
+    jit: "on"
+    statement_timeout: "300000"     # 5 minute timeout
+    idle_in_transaction_session_timeout: "300000"
+    work_mem: "256MB"
+    maintenance_work_mem: "1GB"
+
+# PgBouncer configuration (when using external pooler)
+pgbouncer:
+  enabled: ${PGBOUNCER_ENABLED:false}
+  host: ${PGBOUNCER_HOST:localhost}
+  port: ${PGBOUNCER_PORT:6432}
+
+  # PgBouncer pool modes
+  pool_mode: transaction          # transaction, session, or statement
+
+  # PgBouncer specific settings
+  server_reset_query: "DISCARD ALL"
+  server_check_query: "SELECT 1"
+  server_check_delay: 30
+
+  # Connection limits (per database)
+  default_pool_size: 25
+  reserve_pool_size: 5
+  reserve_pool_timeout: 5
+  max_client_conn: 100
+  max_db_connections: 50
+
+  # Authentication
+  auth_type: md5                  # md5, scram-sha-256, plain, trust
+  auth_file: /etc/pgbouncer/userlist.txt
+
+  # Timeouts
+  server_lifetime: 3600           # 1 hour
+  server_idle_timeout: 600        # 10 minutes
+  server_connect_timeout: 15
+  server_login_retry: 15
+  query_timeout: 0                # 0 = disabled
+  query_wait_timeout: 120
+  client_idle_timeout: 0          # 0 = disabled
+  client_login_timeout: 60
+
+# Monitoring and metrics
+monitoring:
+  enabled: true
+
+  # Prometheus metrics
+  prometheus:
+    enabled: true
+    port: 9090
+    path: /metrics
+
+  # Metrics to collect
+  metrics:
+    - pool_size
+    - active_connections
+    - idle_connections
+    - waiting_requests
+    - total_requests
+    - failed_connections
+    - average_wait_time
+    - peak_connections
+    - query_duration
+    - error_rate
+
+  # Alerting thresholds
+  alerts:
+    high_connection_usage:
+      threshold: 0.8              # Alert when 80% of connections used
+      duration: 60                # Sustained for 60 seconds
+
+    slow_queries:
+      threshold: 5000              # Queries taking > 5 seconds
+      count: 10                    # More than 10 in 5 minutes
+
+    connection_failures:
+      threshold: 5                 # More than 5 failures
+      window: 60                   # Within 60 seconds
+
+    pool_exhausted:
+      enabled: true                # Alert when pool is exhausted
+      duration: 10                 # For more than 10 seconds
+
+# Logging configuration
+logging:
+  level: ${LOG_LEVEL:INFO}
+  format: json                    # json or text
+
+  # Log specific events
+  log_connections: true
+  log_disconnections: true
+  log_slow_queries: true
+  slow_query_threshold: 1000      # Log queries slower than 1 second
+
+  # Log destinations
+  destinations:
+    - type: console
+      level: INFO
+    - type: file
+      path: /var/log/nova-forge/db-pool.log
+      level: DEBUG
+      max_size: 100MB
+      max_files: 10
+    - type: syslog
+      enabled: false
+      host: syslog.nova-forge.internal
+      port: 514
+
+# Migration settings (for database migrations)
+migrations:
+  enabled: true
+  auto_migrate: false             # Don't auto-migrate in production
+  migration_table: schema_migrations
+  migrations_path: ./migrations
+
+  # Alembic specific settings
+  alembic:
+    script_location: alembic
+    file_template: "%%(year)d%%(month).2d%%(day).2d_%%(hour).2d%%(minute).2d-%%(rev)s_%%(slug)s"
+    timezone: UTC
+    compare_type: true
+    compare_server_default: true

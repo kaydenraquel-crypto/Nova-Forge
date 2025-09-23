@@ -1,0 +1,130 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: nova-forge-staging
+  namespace: argocd
+  labels:
+    environment: staging
+  annotations:
+    description: "Nova Forge Staging Environment Project"
+spec:
+  description: Staging environment for Nova Forge application - Pre-production testing
+
+  # Source repositories
+  sourceRepos:
+    - https://github.com/nova-forge/nova-forge
+    - https://github.com/nova-forge/nova-forge-config
+    - https://github.com/nova-forge/nova-forge-secrets
+    - https://charts.bitnami.com/bitnami
+
+  # Destination clusters and namespaces
+  destinations:
+    - namespace: nova-staging
+      server: https://kubernetes.default.svc
+    - namespace: nova-staging-smoke  # For smoke tests
+      server: https://kubernetes.default.svc
+
+  # Cluster resource whitelist - limited cluster resources
+  clusterResourceWhitelist:
+    - group: rbac.authorization.k8s.io
+      kind: Role
+    - group: rbac.authorization.k8s.io
+      kind: RoleBinding
+    - group: monitoring.coreos.com
+      kind: ServiceMonitor
+
+  # Namespace resource whitelist - most resources allowed
+  namespaceResourceWhitelist:
+    - group: ""
+      kind: ConfigMap
+    - group: ""
+      kind: Secret
+    - group: ""
+      kind: Service
+    - group: ""
+      kind: ServiceAccount
+    - group: ""
+      kind: PersistentVolumeClaim
+    - group: apps
+      kind: Deployment
+    - group: apps
+      kind: StatefulSet
+    - group: apps
+      kind: DaemonSet
+    - group: batch
+      kind: Job
+    - group: batch
+      kind: CronJob
+    - group: autoscaling
+      kind: HorizontalPodAutoscaler
+    - group: policy
+      kind: PodDisruptionBudget
+    - group: networking.k8s.io
+      kind: Ingress
+    - group: networking.k8s.io
+      kind: NetworkPolicy
+
+  # Namespace resource blacklist - prevent dangerous operations
+  namespaceResourceBlacklist:
+    - group: ""
+      kind: ResourceQuota
+    - group: ""
+      kind: LimitRange
+
+  # Roles
+  roles:
+    # QA Engineer role - manage staging deployments
+    - name: qa-engineer
+      policies:
+        - p, proj:nova-forge-staging:qa-engineer, applications, sync, nova-forge-staging/*, allow
+        - p, proj:nova-forge-staging:qa-engineer, applications, action/*, nova-forge-staging/*, allow
+        - p, proj:nova-forge-staging:qa-engineer, applications, get, nova-forge-staging/*, allow
+        - p, proj:nova-forge-staging:qa-engineer, applications, list, nova-forge-staging/*, allow
+        - p, proj:nova-forge-staging:qa-engineer, logs, get, nova-forge-staging/*, allow
+        - p, proj:nova-forge-staging:qa-engineer, exec, create, nova-forge-staging/*, deny
+      groups:
+        - nova-forge:qa-team
+
+    # Developer role - view and sync
+    - name: developer
+      policies:
+        - p, proj:nova-forge-staging:developer, applications, get, nova-forge-staging/*, allow
+        - p, proj:nova-forge-staging:developer, applications, list, nova-forge-staging/*, allow
+        - p, proj:nova-forge-staging:developer, applications, sync, nova-forge-staging/*, allow
+        - p, proj:nova-forge-staging:developer, logs, get, nova-forge-staging/*, allow
+      groups:
+        - nova-forge:developers
+
+    # Viewer role - read-only
+    - name: viewer
+      policies:
+        - p, proj:nova-forge-staging:viewer, applications, get, nova-forge-staging/*, allow
+        - p, proj:nova-forge-staging:viewer, applications, list, nova-forge-staging/*, allow
+      groups:
+        - nova-forge:viewers
+        - nova-forge:stakeholders
+
+  # Sync windows - allow deployment during business hours
+  syncWindows:
+    - kind: allow
+      schedule: "0 8-18 * * MON-FRI"  # 8 AM - 6 PM weekdays
+      duration: 10h
+      applications:
+        - "*"
+      manualSync: true
+    - kind: deny
+      schedule: "0 0 * * SAT,SUN"  # No weekend deployments
+      duration: 48h
+      applications:
+        - "*"
+
+  # Orphaned resources
+  orphanedResources:
+    warn: true
+    ignore:
+      - group: ""
+        kind: ConfigMap
+        name: "kube-root-ca.crt"
+      - group: ""
+        kind: Secret
+        name: "default-token-*"

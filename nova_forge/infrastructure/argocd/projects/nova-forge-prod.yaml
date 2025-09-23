@@ -1,0 +1,178 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: nova-forge-prod
+  namespace: argocd
+  labels:
+    environment: production
+    criticality: high
+  annotations:
+    description: "Nova Forge Production Environment Project - Strict Controls"
+spec:
+  description: Production environment for Nova Forge application - Maximum security and stability
+
+  # Source repositories - explicit list only
+  sourceRepos:
+    - https://github.com/nova-forge/nova-forge
+    - https://github.com/nova-forge/nova-forge-config
+    - https://github.com/nova-forge/nova-forge-secrets-prod
+    - https://charts.bitnami.com/bitnami
+
+  # Destination clusters and namespaces - very restricted
+  destinations:
+    - namespace: nova-prod
+      server: https://prod-cluster.nova-forge.io:6443
+      name: production-cluster
+
+  # Cluster resource whitelist - minimal cluster resources
+  clusterResourceWhitelist:
+    - group: monitoring.coreos.com
+      kind: ServiceMonitor
+    - group: monitoring.coreos.com
+      kind: PrometheusRule
+
+  # Namespace resource whitelist - explicitly allowed resources only
+  namespaceResourceWhitelist:
+    - group: ""
+      kind: ConfigMap
+    - group: ""
+      kind: Secret
+    - group: ""
+      kind: Service
+    - group: ""
+      kind: ServiceAccount
+    - group: ""
+      kind: PersistentVolumeClaim
+    - group: apps
+      kind: Deployment
+    - group: apps
+      kind: StatefulSet
+    - group: autoscaling
+      kind: HorizontalPodAutoscaler
+    - group: policy
+      kind: PodDisruptionBudget
+    - group: networking.k8s.io
+      kind: Ingress
+    - group: networking.k8s.io
+      kind: NetworkPolicy
+    - group: batch
+      kind: CronJob
+
+  # Namespace resource blacklist - explicitly deny dangerous resources
+  namespaceResourceBlacklist:
+    - group: ""
+      kind: ResourceQuota
+    - group: ""
+      kind: LimitRange
+    - group: ""
+      kind: Pod  # No direct pod creation
+    - group: rbac.authorization.k8s.io
+      kind: "*"  # No RBAC changes
+    - group: policy
+      kind: PodSecurityPolicy
+    - group: apps
+      kind: DaemonSet  # No DaemonSets in prod
+
+  # Roles - strict RBAC
+  roles:
+    # SRE role - production operations
+    - name: sre
+      policies:
+        - p, proj:nova-forge-prod:sre, applications, sync, nova-forge-prod/*, allow
+        - p, proj:nova-forge-prod:sre, applications, action/Rollback, nova-forge-prod/*, allow
+        - p, proj:nova-forge-prod:sre, applications, action/Restart, nova-forge-prod/*, allow
+        - p, proj:nova-forge-prod:sre, applications, get, nova-forge-prod/*, allow
+        - p, proj:nova-forge-prod:sre, applications, list, nova-forge-prod/*, allow
+        - p, proj:nova-forge-prod:sre, logs, get, nova-forge-prod/*, allow
+        - p, proj:nova-forge-prod:sre, exec, create, nova-forge-prod/*, deny  # No exec in prod
+        - p, proj:nova-forge-prod:sre, applications, delete, nova-forge-prod/*, deny  # No deletion
+      groups:
+        - nova-forge:sre-team
+      jwtTokens:
+        - iat: 1609459200
+          exp: 1924905600  # Long-lived for automation
+
+    # Release Manager - deployment approval
+    - name: release-manager
+      policies:
+        - p, proj:nova-forge-prod:release-manager, applications, sync, nova-forge-prod/*, allow
+        - p, proj:nova-forge-prod:release-manager, applications, get, nova-forge-prod/*, allow
+        - p, proj:nova-forge-prod:release-manager, applications, list, nova-forge-prod/*, allow
+      groups:
+        - nova-forge:release-managers
+
+    # Viewer role - read-only for stakeholders
+    - name: viewer
+      policies:
+        - p, proj:nova-forge-prod:viewer, applications, get, nova-forge-prod/*, allow
+        - p, proj:nova-forge-prod:viewer, applications, list, nova-forge-prod/*, allow
+      groups:
+        - nova-forge:executives
+        - nova-forge:auditors
+        - nova-forge:developers
+
+    # Emergency role - break-glass access
+    - name: emergency
+      policies:
+        - p, proj:nova-forge-prod:emergency, applications, *, nova-forge-prod/*, allow
+        - p, proj:nova-forge-prod:emergency, repositories, *, *, allow
+      groups:
+        - nova-forge:emergency-response
+      jwtTokens:
+        - iat: 1609459200
+          exp: 1609545600  # Short-lived tokens
+
+  # Sync windows - strict deployment windows
+  syncWindows:
+    # Regular maintenance window
+    - kind: allow
+      schedule: "0 2-4 * * TUE,WED,THU"  # 2-4 AM Tue-Thu
+      duration: 2h
+      applications:
+        - "*"
+      manualSync: true
+
+    # Emergency window - requires approval
+    - kind: allow
+      schedule: "0 0-23 * * *"  # Any time with approval
+      duration: 1h
+      applications:
+        - "*"
+      manualSync: true
+      namespaces:
+        - nova-prod-emergency
+
+    # Blackout periods
+    - kind: deny
+      schedule: "0 0 * * FRI,SAT,SUN,MON"  # No Friday-Monday deployments
+      duration: 96h
+      applications:
+        - "*"
+
+    - kind: deny
+      schedule: "0 0 1-31 12 *"  # December freeze
+      duration: 744h  # Entire month
+      applications:
+        - "*"
+
+    - kind: deny
+      schedule: "0 0 * 11 4"  # Thanksgiving week (US)
+      duration: 168h
+      applications:
+        - "*"
+
+  # Orphaned resources - strict monitoring
+  orphanedResources:
+    warn: false  # Fail on orphaned resources
+    ignore:
+      - group: ""
+        kind: ConfigMap
+        name: "kube-root-ca.crt"
+
+  # Signature keys for validating commits
+  signatureKeys:
+    - keyID: ABCD1234
+      keyData: |
+        -----BEGIN PGP PUBLIC KEY BLOCK-----
+        # Production signing key here
+        -----END PGP PUBLIC KEY BLOCK-----

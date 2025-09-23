@@ -1,0 +1,293 @@
+{% extends "layouts/base.html" %}
+
+{% block title %}API Reference - {{ project_name }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <section id="api-reference">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <div>
+                <h1><i class="fas fa-code me-3"></i>API Reference</h1>
+                <p class="lead">Complete reference for all {{ project_name }} APIs</p>
+            </div>
+            <div>
+                <span class="badge bg-primary">{{ services|length }} Services</span>
+                <span class="badge bg-info">{{ total_endpoints }} Endpoints</span>
+            </div>
+        </div>
+
+        <!-- Service Overview -->
+        <div class="row mb-5">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header">
+                        <h3><i class="fas fa-server me-2"></i>Services Overview</h3>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            {% for service_name, service_data in services.items() %}
+                            <div class="col-md-4 mb-3">
+                                <div class="card h-100">
+                                    <div class="card-body">
+                                        <div class="d-flex justify-content-between align-items-start mb-3">
+                                            <h5 class="card-title">{{ service_name|title }}</h5>
+                                            {% if service_data.health_status.is_healthy %}
+                                            <span class="status-badge status-healthy">
+                                                <i class="fas fa-check-circle me-1"></i>Healthy
+                                            </span>
+                                            {% else %}
+                                            <span class="status-badge status-unhealthy">
+                                                <i class="fas fa-exclamation-circle me-1"></i>Unhealthy
+                                            </span>
+                                            {% endif %}
+                                        </div>
+
+                                        <p class="card-text text-muted">{{ service_data.base_url }}</p>
+
+                                        <div class="d-flex justify-content-between">
+                                            <small class="text-muted">
+                                                {{ service_data.discovered_endpoints|length }} endpoints
+                                            </small>
+                                            <small class="text-muted">
+                                                {% if service_data.performance.average_response_time_ms %}
+                                                {{ "%.0f"|format(service_data.performance.average_response_time_ms) }}ms avg
+                                                {% endif %}
+                                            </small>
+                                        </div>
+                                    </div>
+                                    <div class="card-footer">
+                                        <a href="#service-{{ service_name }}" class="btn btn-sm btn-primary">
+                                            View API <i class="fas fa-arrow-right ms-1"></i>
+                                        </a>
+                                    </div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Service APIs -->
+        {% for service_name, service_data in services.items() %}
+        <section id="service-{{ service_name }}" class="mb-5">
+            <div class="card">
+                <div class="card-header">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <h2><i class="fas fa-microchip me-2"></i>{{ service_name|title }} API</h2>
+                        <div>
+                            <span class="badge bg-secondary">{{ service_data.base_url }}</span>
+                            {% if service_data.capabilities.api_versions %}
+                            {% for version in service_data.capabilities.api_versions %}
+                            <span class="badge bg-info">{{ version }}</span>
+                            {% endfor %}
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <!-- Service Information -->
+                    <div class="row mb-4">
+                        <div class="col-md-6">
+                            <h5>Service Information</h5>
+                            <table class="table table-sm">
+                                <tr>
+                                    <td><strong>Base URL:</strong></td>
+                                    <td><code>{{ service_data.base_url }}</code></td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Health Endpoint:</strong></td>
+                                    <td><code>{{ service_data.metadata.health_endpoint|default('/health') }}</code></td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Authentication:</strong></td>
+                                    <td>
+                                        {% if service_data.metadata.auth_required %}
+                                        <span class="badge bg-warning">Required</span>
+                                        {% else %}
+                                        <span class="badge bg-success">Not Required</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Supported Formats:</strong></td>
+                                    <td>
+                                        {% for format in service_data.capabilities.supported_formats %}
+                                        <span class="badge bg-light text-dark">{{ format }}</span>
+                                        {% endfor %}
+                                    </td>
+                                </tr>
+                            </table>
+                        </div>
+                        <div class="col-md-6">
+                            <h5>Performance Metrics</h5>
+                            <table class="table table-sm">
+                                <tr>
+                                    <td><strong>Availability:</strong></td>
+                                    <td>{{ "%.1f"|format(service_data.performance.availability_percentage) }}%</td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Avg Response Time:</strong></td>
+                                    <td>{{ "%.0f"|format(service_data.performance.average_response_time_ms) }}ms</td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Min Response Time:</strong></td>
+                                    <td>{{ "%.0f"|format(service_data.performance.min_response_time_ms) }}ms</td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Max Response Time:</strong></td>
+                                    <td>{{ "%.0f"|format(service_data.performance.max_response_time_ms) }}ms</td>
+                                </tr>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Endpoints -->
+                    <h5>Available Endpoints</h5>
+                    {% if openapi_specs and service_name in openapi_specs %}
+                    {% set spec = openapi_specs[service_name].openapi_spec %}
+                    {% if spec.paths %}
+                    {% for path, path_item in spec.paths.items() %}
+                        {% for method, operation in path_item.items() %}
+                        {% if method in ['get', 'post', 'put', 'delete', 'patch'] %}
+                        <div class="endpoint-card">
+                            <div class="card-header">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <span class="api-method {{ method }}">{{ method|upper }}</span>
+                                        <code class="ms-2">{{ path }}</code>
+                                    </div>
+                                    <div>
+                                        {% if operation.tags %}
+                                        {% for tag in operation.tags %}
+                                        <span class="badge bg-light text-dark">{{ tag }}</span>
+                                        {% endfor %}
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                <h6>{{ operation.summary|default('No summary available') }}</h6>
+                                {% if operation.description %}
+                                <p class="text-muted">{{ operation.description }}</p>
+                                {% endif %}
+
+                                <!-- Parameters -->
+                                {% if operation.parameters %}
+                                <h6 class="mt-3">Parameters</h6>
+                                <div class="table-responsive">
+                                    <table class="table table-sm">
+                                        <thead>
+                                            <tr>
+                                                <th>Name</th>
+                                                <th>Type</th>
+                                                <th>In</th>
+                                                <th>Required</th>
+                                                <th>Description</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {% for param in operation.parameters %}
+                                            <tr>
+                                                <td><code>{{ param.name }}</code></td>
+                                                <td>{{ param.schema.type|default('string') }}</td>
+                                                <td><span class="badge bg-secondary">{{ param.in }}</span></td>
+                                                <td>
+                                                    {% if param.required %}
+                                                    <span class="badge bg-danger">Required</span>
+                                                    {% else %}
+                                                    <span class="badge bg-success">Optional</span>
+                                                    {% endif %}
+                                                </td>
+                                                <td>{{ param.description|default('-') }}</td>
+                                            </tr>
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+                                </div>
+                                {% endif %}
+
+                                <!-- Request Body -->
+                                {% if operation.requestBody %}
+                                <h6 class="mt-3">Request Body</h6>
+                                <div class="alert alert-info">
+                                    {{ operation.requestBody.description|default('Request body required') }}
+                                </div>
+                                {% endif %}
+
+                                <!-- Responses -->
+                                {% if operation.responses %}
+                                <h6 class="mt-3">Responses</h6>
+                                {% for status_code, response in operation.responses.items() %}
+                                <div class="mb-2">
+                                    <span class="badge {% if status_code.startswith('2') %}bg-success{% elif status_code.startswith('4') %}bg-warning{% elif status_code.startswith('5') %}bg-danger{% else %}bg-secondary{% endif %}">
+                                        {{ status_code }}
+                                    </span>
+                                    <span class="ms-2">{{ response.description|default('No description') }}</span>
+                                </div>
+                                {% endfor %}
+                                {% endif %}
+                            </div>
+                        </div>
+                        {% endif %}
+                        {% endfor %}
+                    {% endfor %}
+                    {% endif %}
+                    {% else %}
+                    <!-- Fallback to discovered endpoints -->
+                    {% for endpoint in service_data.discovered_endpoints %}
+                    {% if endpoint.is_available %}
+                    <div class="endpoint-card">
+                        <div class="card-header">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div>
+                                    <span class="api-method {{ endpoint.method|lower }}">{{ endpoint.method }}</span>
+                                    <code class="ms-2">{{ endpoint.path }}</code>
+                                </div>
+                                <span class="badge bg-success">Available</span>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <p>{{ endpoint.description }}</p>
+                            {% if endpoint.content_type %}
+                            <small class="text-muted">Content-Type: {{ endpoint.content_type }}</small>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endif %}
+                    {% endfor %}
+                    {% endif %}
+                </div>
+            </div>
+        </section>
+        {% endfor %}
+    </section>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+    .endpoint-card {
+        margin-bottom: 1rem;
+    }
+
+    .table th {
+        border-top: none;
+        font-weight: 600;
+        background: #f8f9fa;
+    }
+
+    .card-header {
+        background: #f8f9fa;
+        border-bottom: 1px solid #dee2e6;
+    }
+
+    code {
+        background: #f1f3f4;
+        padding: 0.2rem 0.4rem;
+        border-radius: 0.25rem;
+        font-size: 0.875em;
+    }
+</style>
+{% endblock %}

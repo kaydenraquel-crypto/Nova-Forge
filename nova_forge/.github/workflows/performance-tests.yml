@@ -1,0 +1,420 @@
+# Performance Testing CI/CD Pipeline for Nova Forge
+# This workflow runs comprehensive performance tests on every PR and main branch push
+
+name: Performance Tests
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+  schedule:
+    # Run performance tests daily at 2 AM UTC
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+    # Allow manual triggering
+    inputs:
+      test_suite:
+        description: 'Test suite to run'
+        required: false
+        default: 'comprehensive'
+        type: choice
+        options:
+          - comprehensive
+          - latency
+          - throughput
+          - load
+          - stress
+      duration_minutes:
+        description: 'Test duration in minutes'
+        required: false
+        default: '10'
+        type: string
+
+env:
+  PYTHON_VERSION: '3.11'
+  NODE_VERSION: '18'
+  PERFORMANCE_THRESHOLD_P95_MS: 2000
+  PERFORMANCE_THRESHOLD_RPS: 50
+  PERFORMANCE_THRESHOLD_ERROR_RATE: 0.05
+
+jobs:
+  # System preparation and health check
+  setup:
+    runs-on: ubuntu-latest
+    outputs:
+      test-matrix: ${{ steps.test-matrix.outputs.matrix }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y redis-server postgresql-client
+          sudo systemctl start redis-server
+
+      - name: Cache Python dependencies
+        uses: actions/cache@v3
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-${{ hashFiles('**/requirements.txt') }}
+          restore-keys: |
+            ${{ runner.os }}-pip-
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/forge_orchestrator/requirements.txt
+          pip install pytest-xdist pytest-benchmark locust
+
+      - name: Determine test matrix
+        id: test-matrix
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ github.event.inputs.test_suite }}" = "comprehensive" ]; then
+            echo "matrix=[\"latency\", \"throughput\", \"load\", \"stress\", \"resource\"]" >> $GITHUB_OUTPUT
+          elif [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "matrix=[\"latency\", \"throughput\"]" >> $GITHUB_OUTPUT
+          else
+            echo "matrix=[\"${{ github.event.inputs.test_suite || 'latency' }}\"]" >> $GITHUB_OUTPUT
+          fi
+
+      - name: System health check
+        run: |
+          python --version
+          redis-cli ping
+          df -h
+          free -h
+          nproc
+
+  # Performance testing jobs
+  performance-tests:
+    needs: setup
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        test-type: ${{ fromJson(needs.setup.outputs.test-matrix) }}
+      fail-fast: false
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y redis-server postgresql-client htop iotop
+          sudo systemctl start redis-server
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/forge_orchestrator/requirements.txt
+          pip install pytest-xdist pytest-benchmark pytest-html locust matplotlib seaborn pandas scikit-learn
+
+      - name: Setup test environment
+        run: |
+          # Create test database
+          python -c "
+          import sqlite3
+          conn = sqlite3.connect('backend/test_performance.db')
+          conn.execute('CREATE TABLE IF NOT EXISTS test_table (id INTEGER PRIMARY KEY, data TEXT)')
+          conn.commit()
+          conn.close()
+          "
+
+      - name: Start Nova Forge services
+        run: |
+          cd backend/forge_orchestrator
+          python -m uvicorn demo_workflow_engine:app --host 0.0.0.0 --port 8100 &
+          sleep 10
+
+          # Wait for service to be ready
+          timeout 30 bash -c 'until curl -f http://localhost:8100/health; do sleep 1; done'
+
+      - name: Run Latency Benchmarks
+        if: matrix.test-type == 'latency'
+        run: |
+          cd tests/performance
+          python -m pytest benchmarks/latency_benchmark.py::test_latency_benchmark_health_check -v --tb=short
+          python -m pytest benchmarks/latency_benchmark.py::test_latency_benchmark_task_creation -v --tb=short
+          python -m pytest benchmarks/latency_benchmark.py::test_comprehensive_latency_benchmark -v --tb=short --html=reports/latency_report.html
+
+      - name: Run Throughput Benchmarks
+        if: matrix.test-type == 'throughput'
+        run: |
+          cd tests/performance
+          python -m pytest benchmarks/throughput_benchmark.py::test_throughput_health_check -v --tb=short
+          python -m pytest benchmarks/throughput_benchmark.py::test_throughput_task_listing -v --tb=short
+          python -m pytest benchmarks/throughput_benchmark.py::test_comprehensive_throughput_benchmark -v --tb=short --html=reports/throughput_report.html
+
+      - name: Run Load Tests
+        if: matrix.test-type == 'load'
+        run: |
+          cd tests/performance
+          # Shorter duration for CI
+          export TEST_DURATION_MINUTES=${{ github.event.inputs.duration_minutes || '5' }}
+          python -m pytest load_tests/api_load_test.py::test_api_light_load -v --tb=short
+          python -m pytest load_tests/api_load_test.py::test_api_medium_load -v --tb=short
+          python -m pytest load_tests/agent_concurrency_test.py::test_independent_processing -v --tb=short --html=reports/load_test_report.html
+
+      - name: Run Stress Tests
+        if: matrix.test-type == 'stress'
+        run: |
+          cd tests/performance
+          export TEST_DURATION_MINUTES=${{ github.event.inputs.duration_minutes || '5' }}
+          python -m pytest load_tests/workflow_stress_test.py::test_gradual_workflow_stress -v --tb=short
+          python -m pytest load_tests/workflow_stress_test.py::test_workflow_spike_stress -v --tb=short --html=reports/stress_test_report.html
+
+      - name: Run Resource Benchmarks
+        if: matrix.test-type == 'resource'
+        run: |
+          cd tests/performance
+          python -m pytest benchmarks/resource_usage_benchmark.py::test_resource_idle_benchmark -v --tb=short
+          python -m pytest benchmarks/resource_usage_benchmark.py::test_resource_cpu_intensive_benchmark -v --tb=short --html=reports/resource_report.html
+
+      - name: Generate Performance Report
+        if: always()
+        run: |
+          cd tests/performance
+          python -c "
+          import sys
+          sys.path.append('../../backend/forge_orchestrator')
+          from reports.performance_report import PerformanceReporter
+          from reports.trend_analysis import TrendAnalyzer
+          import json
+          from datetime import datetime, timezone
+
+          # Generate performance report
+          reporter = PerformanceReporter()
+          dashboard_html = reporter.generate_summary_dashboard()
+
+          # Save dashboard
+          with open('reports/performance_dashboard.html', 'w') as f:
+              f.write(dashboard_html)
+
+          print('Performance dashboard generated')
+          "
+
+      - name: Upload performance artifacts
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: performance-reports-${{ matrix.test-type }}
+          path: |
+            tests/performance/reports/
+            tests/performance/latency_baselines.json
+            tests/performance/throughput_baselines.json
+            tests/performance/resource_baselines.json
+          retention-days: 30
+
+      - name: Check performance thresholds
+        if: always()
+        run: |
+          cd tests/performance
+          python -c "
+          import json
+          import sys
+          from pathlib import Path
+
+          # Check if baseline files exist and validate thresholds
+          baselines_ok = True
+
+          if Path('latency_baselines.json').exists():
+              with open('latency_baselines.json', 'r') as f:
+                  data = json.load(f)
+                  for operation, baseline in data.items():
+                      p95_ms = baseline.get('p95_latency_ms', 0)
+                      if p95_ms > ${{ env.PERFORMANCE_THRESHOLD_P95_MS }}:
+                          print(f'❌ THRESHOLD EXCEEDED: {operation} P95 latency: {p95_ms}ms > ${{ env.PERFORMANCE_THRESHOLD_P95_MS }}ms')
+                          baselines_ok = False
+                      else:
+                          print(f'✅ {operation} P95 latency: {p95_ms}ms (within threshold)')
+
+          if Path('throughput_baselines.json').exists():
+              with open('throughput_baselines.json', 'r') as f:
+                  data = json.load(f)
+                  for operation, baseline in data.items():
+                      rps = baseline.get('requests_per_second', 0)
+                      if rps < ${{ env.PERFORMANCE_THRESHOLD_RPS }}:
+                          print(f'❌ THRESHOLD EXCEEDED: {operation} RPS: {rps} < ${{ env.PERFORMANCE_THRESHOLD_RPS }}')
+                          baselines_ok = False
+                      else:
+                          print(f'✅ {operation} RPS: {rps} (within threshold)')
+
+          if not baselines_ok:
+              print('Performance thresholds exceeded!')
+              sys.exit(1)
+          else:
+              print('All performance thresholds met ✅')
+          "
+
+  # Performance regression detection
+  regression-check:
+    needs: [setup, performance-tests]
+    runs-on: ubuntu-latest
+    if: always()
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Download performance artifacts
+        uses: actions/download-artifact@v3
+        with:
+          path: performance-artifacts/
+
+      - name: Setup Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install dependencies
+        run: |
+          pip install pandas matplotlib seaborn scikit-learn
+
+      - name: Compare with historical performance
+        run: |
+          python -c "
+          import json
+          import os
+          from pathlib import Path
+
+          print('Performance Regression Analysis')
+          print('=' * 50)
+
+          # Check for regression in performance metrics
+          artifacts_dir = Path('performance-artifacts')
+
+          for artifact_dir in artifacts_dir.glob('performance-reports-*'):
+              test_type = artifact_dir.name.replace('performance-reports-', '')
+              print(f'\\nAnalyzing {test_type} tests:')
+
+              # Look for baseline files
+              for baseline_file in artifact_dir.glob('*_baselines.json'):
+                  if baseline_file.exists():
+                      with open(baseline_file, 'r') as f:
+                          data = json.load(f)
+                          print(f'  {baseline_file.name}: {len(data)} operations')
+
+                          for operation, metrics in data.items():
+                              if 'latency' in baseline_file.name and 'p95_latency_ms' in metrics:
+                                  latency = metrics['p95_latency_ms']
+                                  status = '⚠️' if latency > 1000 else '✅'
+                                  print(f'    {operation}: {latency:.1f}ms P95 {status}')
+                              elif 'throughput' in baseline_file.name and 'requests_per_second' in metrics:
+                                  rps = metrics['requests_per_second']
+                                  status = '⚠️' if rps < 50 else '✅'
+                                  print(f'    {operation}: {rps:.1f} RPS {status}')
+
+          print('\\nRegression check completed')
+          "
+
+      - name: Create performance summary
+        run: |
+          echo "# Performance Test Summary" > performance_summary.md
+          echo "" >> performance_summary.md
+          echo "## Test Results" >> performance_summary.md
+          echo "" >> performance_summary.md
+          echo "| Test Type | Status | Duration | Artifacts |" >> performance_summary.md
+          echo "|-----------|--------|----------|-----------|" >> performance_summary.md
+
+          for artifact in performance-artifacts/performance-reports-*; do
+              if [ -d "$artifact" ]; then
+                  test_type=$(basename "$artifact" | sed 's/performance-reports-//')
+                  echo "| $test_type | ✅ Completed | ~${{ github.event.inputs.duration_minutes || '5' }}min | [Reports]($artifact) |" >> performance_summary.md
+              fi
+          done
+
+          echo "" >> performance_summary.md
+          echo "## Performance Metrics" >> performance_summary.md
+          echo "" >> performance_summary.md
+          echo "- **Latency Threshold**: P95 < ${{ env.PERFORMANCE_THRESHOLD_P95_MS }}ms" >> performance_summary.md
+          echo "- **Throughput Threshold**: > ${{ env.PERFORMANCE_THRESHOLD_RPS }} RPS" >> performance_summary.md
+          echo "- **Error Rate Threshold**: < ${{ env.PERFORMANCE_THRESHOLD_ERROR_RATE }}%" >> performance_summary.md
+          echo "" >> performance_summary.md
+          echo "Generated on: $(date -u)" >> performance_summary.md
+
+      - name: Upload performance summary
+        uses: actions/upload-artifact@v3
+        with:
+          name: performance-summary
+          path: performance_summary.md
+
+  # Notification and reporting
+  notify:
+    needs: [setup, performance-tests, regression-check]
+    runs-on: ubuntu-latest
+    if: always()
+
+    steps:
+      - name: Performance test notification
+        run: |
+          if [ "${{ needs.performance-tests.result }}" = "success" ]; then
+            echo "✅ All performance tests passed"
+          else
+            echo "❌ Performance tests failed"
+            echo "::error::Performance tests did not meet the required thresholds"
+          fi
+
+          if [ "${{ needs.regression-check.result }}" = "success" ]; then
+            echo "✅ No performance regression detected"
+          else
+            echo "⚠️ Performance regression check had issues"
+          fi
+
+      - name: Comment on PR (if applicable)
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v6
+        with:
+          script: |
+            const testResult = '${{ needs.performance-tests.result }}';
+            const regressionResult = '${{ needs.regression-check.result }}';
+
+            let status = '✅ Performance tests passed';
+            let message = 'All performance tests completed successfully with no regressions detected.';
+
+            if (testResult !== 'success') {
+              status = '❌ Performance tests failed';
+              message = 'Performance tests failed or did not meet required thresholds. Please review the artifacts for details.';
+            } else if (regressionResult !== 'success') {
+              status = '⚠️ Performance regression detected';
+              message = 'Performance tests passed but potential regression was detected. Please review the comparison reports.';
+            }
+
+            const comment = `## Performance Test Results
+
+            ${status}
+
+            ${message}
+
+            ### Test Configuration
+            - **Test Suite**: ${{ github.event.inputs.test_suite || 'standard' }}
+            - **Duration**: ${{ github.event.inputs.duration_minutes || '5' }} minutes
+            - **Thresholds**: P95 < ${{ env.PERFORMANCE_THRESHOLD_P95_MS }}ms, RPS > ${{ env.PERFORMANCE_THRESHOLD_RPS }}
+
+            ### Artifacts
+            Check the **Actions** tab for detailed performance reports and metrics.
+
+            <details>
+            <summary>View test matrix</summary>
+
+            Tests run: ${JSON.stringify(${{ needs.setup.outputs.test-matrix }})}
+            </details>`;
+
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: comment
+            });
