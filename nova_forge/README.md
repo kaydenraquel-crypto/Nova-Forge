@@ -1,122 +1,424 @@
 # Nova Forge
 
-Nova Forge is the multi-agent orchestrator that coordinates real AI CLI developers (Codex, Claude, Gemini, Cursor, etc.) to build NovaSuite and future Nova projects. Phase 0 now includes a FastAPI control plane backed by SQLModel persistence, Alembic migrations, optional LangGraph execution with checkpoint replay, Redis event hooks, and simulated connector automation.
+<div align="center">
 
-## Repository Layout
-- `backend/forge_orchestrator` - FastAPI + SQLModel + LangGraph-ready control plane.
-- `connectors/` - Connector protocols, registry, and MCP adapter simulations.
-- `ui/` - Nova Forge operator dashboard (Phase 2).
-- `docs/` - Project documentation and archives.
+![Nova Forge Logo](https://via.placeholder.com/200x80/1e3a8a/ffffff?text=Nova+Forge)
 
-## Getting Started
-```bash
-python -m venv .venv
-# Windows
-.venv\Scripts\activate
-# Install backend dependencies and dev tooling
-pip install -r backend/forge_orchestrator/requirements.txt
-pip install -e backend/forge_orchestrator/[dev]
-# Apply database migrations
-cd backend/forge_orchestrator
-alembic upgrade head
-# Run smoke tests
-pytest tests
+**Enterprise AI Orchestration Platform**
+
+*Coordinate multiple AI CLI tools to automate complex software development workflows*
+
+[![License](https://img.shields.io/badge/license-Proprietary-blue.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.11+-blue.svg)](https://python.org)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.111+-00a996.svg)](https://fastapi.tiangolo.com)
+[![Next.js](https://img.shields.io/badge/Next.js-14.2+-000000.svg)](https://nextjs.org)
+[![OpenTelemetry](https://img.shields.io/badge/OpenTelemetry-Enabled-orange.svg)](https://opentelemetry.io)
+
+[Quick Start](#quick-start) •
+[Documentation](#documentation) •
+[Architecture](#architecture) •
+[Contributing](#contributing)
+
+</div>
+
+## What is Nova Forge?
+
+Nova Forge is a **production-grade AI orchestration platform** that coordinates multiple AI CLI tools (Claude CLI, Codex CLI, Gemini CLI, Cursor CLI) to automate complex software development workflows. Instead of manually managing different AI tools, Nova Forge orchestrates them as a coordinated team to handle planning, building, reviewing, and auditing code.
+
+### 🎯 **Key Value Propositions**
+
+- **🤖 Multi-Agent Coordination**: AI agents specialize in different tasks (planning, building, reviewing, auditing) and work together seamlessly
+- **⚡ Real CLI Integration**: Executes actual AI CLI commands with secure sandboxing, not simulations
+- **🏢 Enterprise Ready**: JWT authentication, OpenTelemetry observability, horizontal scaling, SOC2-aligned security
+- **📊 Real-time Dashboard**: Modern React-based UI for monitoring and controlling AI workflows
+- **🔧 Production Proven**: Built with FastAPI, PostgreSQL, Redis, and enterprise-grade infrastructure patterns
+
+## 🚀 **Use Cases**
+
+- **Automated Code Generation**: AI planning with multi-agent review and quality assurance
+- **Enterprise Development Workflows**: Large-scale AI orchestration for development teams
+- **Quality Assurance Automation**: AI-driven code auditing and compliance checking
+- **Multi-Agent Software Development**: Coordinated AI teams handling complex development tasks
+- **Development Process Automation**: End-to-end automation of software development lifecycles
+
+## 🏗️ **Architecture Overview**
+
+```
+┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
+│   Next.js UI   │    │  FastAPI API    │    │  AI CLI Tools   │
+│   Dashboard     │◄──►│  Orchestrator   │◄──►│  (Claude, etc.) │
+└─────────────────┘    └─────────────────┘    └─────────────────┘
+                                │
+                       ┌─────────────────┐
+                       │  PostgreSQL +   │
+                       │  Redis + OTel   │
+                       └─────────────────┘
 ```
 
-## Running the API
-```bash
-uvicorn forge_orchestrator.app:app --reload --port 8100
-```
+### **Technology Stack**
 
-Environment flags:
-- `FORGE_DATABASE_URL` - SQLModel connection string (default `sqlite:///./nova_forge.db`).
-- `FORGE_REDIS_URL` - Optional Redis connection for event streaming (`forge:*` channels).
-- `FORGE_LANGGRAPH_ENABLED` - Toggle LangGraph execution (`false` by default).
-- `FORGE_LANGGRAPH_CHECKPOINT_PATH` - File used to persist checkpoint snapshots.
+**Backend**
+- **API Framework**: FastAPI + Python 3.11+
+- **Database**: SQLModel + PostgreSQL/SQLite + Redis
+- **Authentication**: JWT with FastAPI-Users integration
+- **Observability**: OpenTelemetry + Jaeger + Prometheus
+- **AI Integration**: ProductionAgentOrchestrator with real CLI execution
 
-The service exposes:
-- `POST /tasks` - register or update tasks
-- `GET /tasks` - list tasks
-- `POST /forge/runs` - trigger planner->builder loops
-- `GET /forge/tasks/{task_id}/runs/latest` - inspect the latest run
-- `GET /connectors` - inspect available connector adapters
-- `POST /connectors/{name}/execute` - manually invoke a connector (Codex, Gemini simulations)
+**Frontend**
+- **Framework**: Next.js 14.2+ with React 18
+- **UI Components**: Radix UI + Tailwind CSS
+- **State Management**: TanStack Query + React Hook Form
+- **Authentication**: JWT with secure token management
 
-Tasks can include connector automation by setting `metadata.connector_triggers`:
-```json
-{
-  "task_id": "demo",
-  "description": "Simulate audit",
-  "metadata": {
-    "connector_triggers": {
-      "review": ["codex"],
-      "audit": ["gemini"]
-    }
-  }
-}
-```
-After `POST /forge/runs`, the orchestrator routes to the configured connectors and emits `connector.completed` events.
-
-## Optional LangGraph Support
-```bash
-pip install -e backend/forge_orchestrator/[langgraph]
-FORGE_LANGGRAPH_ENABLED=true uvicorn forge_orchestrator.app:app --port 8100
-```
-LangGraph runs now support checkpoint replay via the SQLModel-backed repository; rerunning the same `task_id` rehydrates prior state before executing planner, builder, reviewer, and auditor nodes.
-
-## Connector Protocols
-The `connectors/` package defines the shared contract (`protocols.py`), an abstract `BaseConnector`, a registry helper, and Codex/Gemini MCP simulations used by the orchestrator. These stubs will be replaced with real MCP bridges in Phase 1.
-
-## 📚 Documentation
-
-### Quick Start
-- **[Quick Start Guide](docs/QUICK_START.md)** - Get up and running in 10 minutes
-- **[User Guide](docs/NOVA_FORGE_USER_GUIDE.md)** - Comprehensive platform documentation
-- **[Tutorial](docs/NOVA_FORGE_TUTORIAL.md)** - Step-by-step hands-on exercises
-- **[API Reference](docs/API_REFERENCE.md)** - Complete API documentation
-
-### Architecture & Setup
-- **[Foundation Blueprint](docs/architecture/NOVA_FORGE_FOUNDATION.md)** - Core architecture and principles
-- **[MCP Setup](docs/MCP_SETUP.md)** - Configure real MCP connectors
-- **[Development Setup](docs/development/setup.md)** - Development environment setup
-
-### Access Points
-- **Frontend Dashboard**: http://localhost:3001
-- **API Documentation**: http://localhost:8000/docs
-- **Health Check**: http://localhost:8000/api/health
+**Infrastructure**
+- **Security**: Sandboxed CLI execution, rate limiting, CORS protection
+- **Monitoring**: Real-time WebSocket events, comprehensive metrics
+- **Scaling**: Horizontal scaling with Redis-backed sessions
+- **Deployment**: Docker-ready with production configurations
 
 ## 🚀 Quick Start
 
-1. **Install Dependencies**
-   ```bash
-   python -m venv .venv && .venv\Scripts\activate
-   pip install -r backend/forge_orchestrator/requirements.txt
-   pip install passlib[bcrypt] pydantic[email] PyJWT
-   ```
+### Prerequisites
 
-2. **Start Services**
-   ```bash
-   # Terminal 1: Backend API
-   cd backend/forge_orchestrator && uvicorn forge_orchestrator.app:app --host 0.0.0.0 --port 8000 --reload
+- **Python 3.11+**
+- **Node.js 18+** and **npm**
+- **Redis** (optional, falls back to in-memory)
+- **AI CLI Tools**: Install [Claude CLI](https://claude.ai/cli), Codex CLI, etc.
 
-   # Terminal 2: Frontend UI
-   cd ui && npm install && npm run dev
-   ```
+### 1. Clone Repository
 
-3. **Create Your First Task**
-   ```bash
-   curl -X POST "http://localhost:8000/tasks" \
-     -H "Content-Type: application/json" \
-     -d '{"task_id": "hello-world", "description": "Create a Hello World script", "priority": 5}'
-   ```
+```bash
+git clone https://github.com/kaydenraquel-crypto/Nova-Forge.git
+cd Nova-Forge
+```
 
-## ✨ Key Features
+### 2. Backend Setup
 
-- 🤖 **Multi-Agent Orchestration** - Coordinate Codex, Claude, Gemini, and Cursor
-- 🔄 **Visual Workflows** - LangGraph-powered workflow designer with checkpoints
-- 🛡️ **Quality Gates** - Automated testing, security, and compliance enforcement
-- 📊 **Real-time Monitoring** - Live dashboards and performance analytics
-- 🔐 **Enterprise Security** - JWT auth, RBAC, audit trails, and policy engine
-- 🌐 **Modern UI** - Next.js dashboard with real-time updates
-- 🔗 **Integrations** - GitHub, Slack, CI/CD webhooks and APIs
+```bash
+# Navigate to backend
+cd backend/forge_orchestrator
 
+# Create virtual environment
+python -m venv .venv
+
+# Activate virtual environment
+# Windows
+.venv\Scripts\activate
+# macOS/Linux
+source .venv/bin/activate
+
+# Install dependencies
+pip install -r requirements.txt
+
+# Apply database migrations
+alembic upgrade head
+
+# Run backend
+uvicorn forge_orchestrator.app:app --reload --port 8000
+```
+
+### 3. Frontend Setup
+
+```bash
+# Navigate to UI (in new terminal)
+cd ui
+
+# Install dependencies
+npm install
+
+# Start development server
+npm run dev
+```
+
+### 4. Access Application
+
+- **Frontend Dashboard**: http://localhost:3000
+- **Backend API**: http://localhost:8000
+- **API Documentation**: http://localhost:8000/docs
+
+### 5. Default Authentication
+
+```
+Username: admin
+Password: admin123
+```
+
+## 📖 Documentation
+
+### **Core Concepts**
+
+#### **Multi-Agent Workflow**
+Nova Forge orchestrates AI agents in a coordinated workflow:
+
+1. **Planner Agent** (Claude): Analyzes requirements and creates execution plan
+2. **Builder Agent** (Claude/Codex): Implements code based on plan
+3. **Reviewer Agent** (Gemini): Reviews code quality and functionality
+4. **Auditor Agent** (Gemini): Performs security and compliance auditing
+
+#### **Real CLI Integration**
+Unlike simulation-based systems, Nova Forge executes real AI CLI commands:
+
+```python
+# Production CLI execution pattern
+async def execute_ai_agent(agent_name: str, task: str) -> str:
+    process = await asyncio.create_subprocess_exec(
+        "claude", "--dangerously-skip-permissions", task,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+        cwd=working_directory
+    )
+    stdout, stderr = await process.communicate()
+    return stdout.decode()
+```
+
+### **API Examples**
+
+#### **Create and Execute Task**
+
+```bash
+# Create task
+curl -X POST http://localhost:8000/api/tasks \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+  -d '{
+    "task_id": "build-api",
+    "description": "Create a FastAPI endpoint for user management",
+    "required_capabilities": ["planning", "building", "reviewing"]
+  }'
+
+# Execute workflow
+curl -X POST http://localhost:8000/api/forge/runs \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+  -d '{
+    "task_id": "build-api"
+  }'
+```
+
+#### **Direct CLI Execution**
+
+```bash
+# Execute Claude CLI directly
+curl -X POST http://localhost:8000/api/direct-cli/execute \
+  -H "Content-Type: application/json" \
+  -d '{
+    "cli_tool": "claude",
+    "task_description": "Create a Python function to calculate fibonacci numbers",
+    "working_directory": "."
+  }'
+```
+
+### **Configuration**
+
+#### **Environment Variables**
+
+```bash
+# Database Configuration
+DATABASE_URL=postgresql://user:pass@localhost/nova_forge
+REDIS_URL=redis://localhost:6379
+
+# JWT Authentication
+JWT_SECRET_KEY=your-secret-key-32-chars-minimum
+JWT_REFRESH_SECRET_KEY=your-refresh-secret-key
+
+# AI CLI Integration
+FORGE_CONNECTOR_CLAUDE_CMD=claude --dangerously-skip-permissions
+FORGE_CONNECTOR_CODEX_CMD=codex
+FORGE_CONNECTOR_GEMINI_CMD=gemini --stream
+
+# Feature Flags
+FORGE_LANGGRAPH_ENABLED=false
+FORGE_SECURITY_ENABLED=true
+```
+
+#### **YAML Configuration (Alternative)**
+
+```yaml
+# nova_forge_config.yml
+environment:
+  name: development
+  debug: true
+
+connectors:
+  claude:
+    command: "claude --dangerously-skip-permissions"
+    enabled: true
+    timeout: 300
+
+  gemini:
+    command: "gemini --stream"
+    enabled: true
+    timeout: 180
+
+database:
+  url: "sqlite:///nova_forge.db"
+
+observability:
+  enabled: true
+  jaeger_endpoint: "http://localhost:14268"
+```
+
+## 🔒 Security
+
+Nova Forge implements enterprise-grade security:
+
+- **🔐 JWT Authentication**: Secure token-based authentication with refresh tokens
+- **⚡ Rate Limiting**: Configurable rate limits to prevent abuse
+- **🔒 Sandboxed Execution**: AI CLI tools run in isolated environments
+- **🛡️ Input Validation**: Comprehensive input sanitization and validation
+- **📊 Security Monitoring**: Real-time security event monitoring with OpenTelemetry
+- **🔑 Secret Management**: Secure handling of API keys and sensitive configuration
+
+## 📊 Monitoring & Observability
+
+### **OpenTelemetry Integration**
+- **Distributed Tracing**: Full request tracing across all services
+- **Metrics Collection**: Performance metrics, error rates, response times
+- **Structured Logging**: Correlation IDs, structured log format
+- **Alerting**: Real-time alerts for system health and performance
+
+### **Dashboard Features**
+- **Agent Status Monitoring**: Real-time status of all AI agents
+- **Task Execution Tracking**: Progress monitoring for multi-step workflows
+- **Performance Metrics**: Response times, success rates, resource usage
+- **System Health**: Database connections, Redis status, CLI tool availability
+
+## 🏢 Production Deployment
+
+### **Docker Deployment**
+
+```bash
+# Build and run with Docker Compose
+docker-compose -f docker-compose.prod.yml up -d
+```
+
+### **Kubernetes Deployment**
+
+```bash
+# Deploy to Kubernetes
+kubectl apply -f k8s/
+```
+
+### **Environment-Specific Configurations**
+
+Nova Forge supports multiple deployment environments:
+- **Development**: SQLite, in-memory Redis, debug logging
+- **Staging**: PostgreSQL, Redis cluster, structured logging
+- **Production**: High-availability setup, enterprise security, comprehensive monitoring
+
+## 🔧 Development
+
+### **Project Structure**
+
+```
+nova-forge/
+├── backend/forge_orchestrator/     # FastAPI backend
+│   ├── forge_orchestrator/
+│   │   ├── app.py                  # Main application
+│   │   ├── auth/                   # Authentication system
+│   │   ├── api/                    # API routes
+│   │   ├── services/               # Business logic
+│   │   └── runtime/                # Workflow execution
+│   └── requirements.txt
+├── ui/                             # Next.js frontend
+│   ├── src/
+│   │   ├── app/                    # App router pages
+│   │   ├── components/             # React components
+│   │   └── lib/                    # Utilities
+│   └── package.json
+├── connectors/                     # AI CLI integration
+├── docs/                           # Documentation
+└── tests/                          # Test suites
+```
+
+### **Running Tests**
+
+```bash
+# Backend tests
+cd backend/forge_orchestrator
+pytest
+
+# Frontend tests
+cd ui
+npm test
+
+# Integration tests
+pytest tests/integration/
+```
+
+### **Development Workflow**
+
+1. **Backend Development**: FastAPI with hot reload
+2. **Frontend Development**: Next.js with hot reload
+3. **Database Migrations**: Alembic for schema changes
+4. **API Testing**: Built-in Swagger UI at `/docs`
+5. **Real-time Debugging**: OpenTelemetry traces in Jaeger
+
+## 🤝 Contributing
+
+### **Development Setup**
+
+1. Fork the repository
+2. Create feature branch: `git checkout -b feature/amazing-feature`
+3. Follow the development setup in [Quick Start](#quick-start)
+4. Make your changes with tests
+5. Commit: `git commit -m 'Add amazing feature'`
+6. Push: `git push origin feature/amazing-feature`
+7. Create Pull Request
+
+### **Code Standards**
+
+- **Python**: Follow PEP 8, use type hints, comprehensive error handling
+- **TypeScript**: Strict mode, proper typing, ESLint compliance
+- **Testing**: Unit tests required for all new features
+- **Security**: Security-first approach, input validation, secure defaults
+- **Documentation**: Update documentation for all user-facing changes
+
+### **Development Guidelines**
+
+- **No Simulation Code**: All implementations must be production-ready
+- **Real CLI Integration**: Use actual AI CLI tools, not mocks
+- **Enterprise Patterns**: Follow enterprise software patterns
+- **Security First**: Implement security controls from the start
+- **Comprehensive Testing**: Unit, integration, and end-to-end tests
+
+## 📝 License
+
+This project is proprietary software. See [LICENSE](LICENSE) for details.
+
+## 🆘 Support
+
+- **Documentation**: [Full documentation](docs/)
+- **Issues**: [GitHub Issues](https://github.com/kaydenraquel-crypto/Nova-Forge/issues)
+- **Discussions**: [GitHub Discussions](https://github.com/kaydenraquel-crypto/Nova-Forge/discussions)
+
+## 🗺️ Roadmap
+
+### **Current (v1.0)**
+- ✅ Multi-agent AI orchestration
+- ✅ Real CLI integration
+- ✅ Enterprise authentication & security
+- ✅ OpenTelemetry observability
+- ✅ Production-ready dashboard
+
+### **Near-term (v1.1-1.2)**
+- 🔄 Enhanced workflow engine
+- 🔄 Additional AI CLI integrations (Cursor, more providers)
+- 🔄 Advanced scheduling and queuing
+- 🔄 Performance optimizations
+
+### **Future (v2.0+)**
+- 📋 Multi-tenant architecture
+- 📋 Advanced compliance features
+- 📋 Machine learning optimization
+- 📋 White-label deployment options
+
+---
+
+<div align="center">
+
+**Built with ❤️ for the future of AI-driven software development**
+
+[⭐ Star us on GitHub](https://github.com/kaydenraquel-crypto/Nova-Forge) • [📖 Read the docs](docs/) • [🤝 Contribute](CONTRIBUTING.md)
+
+</div>

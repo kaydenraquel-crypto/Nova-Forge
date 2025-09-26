@@ -33,13 +33,22 @@ This document provides instructions for setting up the development environment f
    ```
 
 4. **Run database migrations:**
-   Alembic is used for database migrations.
+   Alembic is used for database migrations. Ensure `FORGE_DATABASE_URL` is pointed at your Postgres instance (the defaults in `.env.example` use SQLite for ad-hoc development; Postgres is strongly recommended for team environments).
    ```bash
    cd backend/forge_orchestrator
    alembic upgrade head
    ```
 
-5. **Run the backend server:**
+5. **Seed default roles (and optional bootstrap admin):**
+   ```bash
+   cd backend/forge_orchestrator
+   python -m forge_orchestrator.db.seed_roles_admin --auto-migrate --admin-email admin@example.com --admin-password "ChangeMe123!"
+     --admin-email admin@example.com \
+     --admin-password "ChangeMe123!"
+   ```
+   Omit the `--admin-*` flags if you only need the built-in roles. The backend automatically invokes the same seeding logic during startup when running against Postgres.
+
+6. **Run the backend server:**
    ```bash
    cd backend/forge_orchestrator
    uvicorn forge_orchestrator.app:app --reload
